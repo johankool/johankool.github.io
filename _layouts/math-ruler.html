@@ -1,0 +1,40 @@
+---
+apps_page: true
+stylesheet: /assets/math-ruler/math-ruler.css
+---
+<!DOCTYPE html>
+<html lang="en">
+  {%- include head.html -%}
+  <body class="apps math-ruler-page" style="--accent: #A1FB00">
+    {%- include header.html -%}
+    <main aria-label="Content">
+      <section class="hero mr-hero">
+        <div class="wrap hero-text">
+          <h1>{{ page.title }}</h1>
+          <p>{{ page.description }}</p>
+        </div>
+      </section>
+      <section class="band mr-band">
+        <div id="math-ruler" class="mr-mount">
+          <noscript><p class="mr-status">The Math Ruler needs JavaScript and WebAssembly.</p></noscript>
+          <p class="mr-status mr-loading">Loading the ruler…</p>
+        </div>
+        <div class="wrap mr-help">
+          {{ content }}
+        </div>
+      </section>
+    </main>
+    {%- include footer.html -%}
+    <script type="module">
+      import { init } from "{{ "/assets/math-ruler/index.js" | relative_url }}";
+      const mount = document.getElementById("math-ruler");
+      try {
+        mount.querySelector(".mr-loading")?.remove();
+        await init();
+      } catch (error) {
+        console.error(error);
+        mount.innerHTML = '<p class="mr-status">The ruler could not start in this browser.</p>';
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,262 @@
+/* /math-ruler/: the addition slide rule, on top of the app pages' styles. */
+
+.math-ruler-page {
+  --mr-a: #1FC8FF;
+  --mr-b: #FF2EA6;
+  --mr-c: #A1FB00;
+  --mr-line: rgb(29 29 31 / .78);
+}
+
+.mr-hero { padding: 64px 0 56px; transition: none; }
+.apps main .mr-hero h1 { font-size: clamp(40px, 9vw, 72px); font-weight: 700; margin-bottom: 10px; }
+.apps main .mr-hero p { margin-bottom: 0; }
+
+.mr-band { padding: 40px 0 72px; }
+.mr-mount { min-height: 420px; }
+.mr-status { text-align: center; color: var(--muted); padding: 120px 24px; margin: 0; }
+
+/* The ruler runs the full width of the window: its scales have no ends. */
+.mr-stage {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.mr-ruler {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  border-block: 1px solid rgb(0 0 0 / .08);
+  font-family: ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.mr-row { position: relative; }
+.mr-readouts { height: 44px; background: var(--surface); }
+
+.mr-scale {
+  position: relative;
+  height: 76px;
+  cursor: grab;
+  touch-action: none;
+}
+.mr-top { background: #fff; box-shadow: inset 0 -2px 0 var(--mr-line); }
+.mr-bottom { background: color-mix(in srgb, var(--mr-b) 10%, #fff); }
+.mr-dragging .mr-scale, .mr-dragging .mr-frame { cursor: grabbing; }
+
+.mr-frame {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border-top: 1px solid rgb(0 0 0 / .06);
+  cursor: grab;
+  touch-action: none;
+}
+.mr-grip { color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: .02em; pointer-events: none; }
+.mr-grip::before, .mr-grip::after { content: "⟷"; margin: 0 10px; opacity: .6; }
+
+/* Ticks are laid out from each scale's zero; the scale slides by moving this box. */
+.mr-ticks { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; }
+.mr-tick { position: absolute; width: 1px; margin-left: -.5px; height: 10px; background: rgb(29 29 31 / .45); }
+.mr-tick.mr-half { height: 18px; background: rgb(29 29 31 / .6); }
+.mr-tick.mr-major { height: 28px; background: var(--ink); }
+.mr-tick.mr-zero { width: 3px; margin-left: -1.5px; height: 40px; }
+.mr-top .mr-tick { bottom: 0; }
+.mr-bottom .mr-tick { top: 0; }
+.mr-label {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mr-top .mr-label { bottom: 32px; }
+.mr-bottom .mr-label { top: 32px; }
+.mr-zero .mr-label { font-weight: 800; }
+.mr-top .mr-zero .mr-label { bottom: 44px; }
+.mr-bottom .mr-zero .mr-label { top: 44px; }
+.mr-bottom .mr-tick.mr-zero { background: var(--mr-b); box-shadow: 0 0 0 1px rgb(29 29 31 / .5); }
+
+/* Pins are zero-width columns at a position; their chip centres on it. */
+.mr-pin {
+  position: absolute;
+  left: 0;
+  width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.mr-chip {
+  /* A fixed box, so every pill is the same height whatever it sits in. */
+  flex: none;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 10px;
+  line-height: 26px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgb(29 29 31 / .5);
+}
+.mr-chip-a { background: var(--mr-a); }
+.mr-chip-b { background: var(--mr-b); color: #fff; }
+.mr-chip-c { background: var(--mr-c); }
+
+.mr-pin-a { top: 7px; bottom: -76px; pointer-events: none; z-index: 1; }
+.mr-pin-a::after {
+  content: "";
+  position: absolute;
+  top: 26px;
+  bottom: 0;
+  border-left: 2px dashed var(--mr-a);
+}
+
+/* The hairline sits in a cursor of clear plastic that slides over both scales,
+   like the glass on a real slide rule. The whole pane is the grab area. */
+.mr-hairline {
+  --mr-glass-w: 68px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--mr-glass-w) / -2);
+  width: var(--mr-glass-w);
+  z-index: 2;
+  cursor: grab;
+  touch-action: none;
+}
+.mr-dragging .mr-hairline { cursor: grabbing; }
+
+/* The pane: a faint tint, a sheen across it, bright edges and a soft shadow underneath. */
+.mr-hairline::after {
+  content: "";
+  position: absolute;
+  /* Starts 7px below the C pill and ends 8px above the B pill. */
+  inset: 40px 0 44px;
+  border-radius: 12px;
+  background:
+    linear-gradient(100deg, rgb(255 255 255 / .5) 0%, rgb(255 255 255 / .06) 22%, rgb(255 255 255 / 0) 70%, rgb(255 255 255 / .3) 100%),
+    rgb(190 225 255 / .14);
+  border: 1px solid rgb(255 255 255 / .85);
+  box-shadow:
+    0 0 0 1px rgb(29 29 31 / .22),
+    inset 0 1px 0 rgb(255 255 255 / .95),
+    inset 0 -1px 0 rgb(29 29 31 / .08),
+    inset 6px 0 10px -8px rgb(255 255 255 / .9),
+    0 8px 22px rgb(0 0 0 / .16),
+    0 2px 5px rgb(0 0 0 / .1);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.mr-hairline:hover::after {
+  box-shadow:
+    0 0 0 1px rgb(29 29 31 / .3),
+    inset 0 1px 0 rgb(255 255 255 / .95),
+    inset 0 -1px 0 rgb(29 29 31 / .08),
+    inset 6px 0 10px -8px rgb(255 255 255 / .9),
+    0 12px 28px rgb(0 0 0 / .2),
+    0 3px 7px rgb(0 0 0 / .12);
+}
+.mr-dragging .mr-hairline::after { transform: translateY(-1px); }
+
+/* The hairline itself, etched into the pane and running out to the chips. */
+.mr-hairline::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #d4202a;
+  z-index: 1;
+}
+.mr-hairline .mr-pin { left: 50%; z-index: 2; }
+.mr-pin-c { top: 7px; }
+.mr-pin-b { bottom: 10px; }
+
+.mr-scale:focus-visible, .mr-frame:focus-visible { outline: 3px solid var(--mr-a); outline-offset: -3px; }
+.mr-hairline:focus-visible { outline: none; }
+.mr-hairline:focus-visible::after { box-shadow: 0 0 0 3px var(--ink), 0 8px 22px rgb(0 0 0 / .16); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mr-hairline::after { transition: none; }
+  .mr-dragging .mr-hairline::after { transform: none; }
+}
+
+/* Zoom */
+.mr-tools { display: flex; justify-content: center; gap: 10px; margin: 18px 0 0; }
+.mr-tool {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 20px/1 ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+  transition: transform .2s ease;
+}
+.mr-tool-wide { font-size: 15px; }
+.mr-tool:hover { transform: scale(1.05); }
+.mr-tool:focus-visible { outline: 3px solid var(--mr-a); outline-offset: 2px; }
+
+/* A + B = C */
+.mr-equation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px clamp(10px, 2.5vw, 24px);
+  margin: 48px auto 0;
+  padding: 0 24px;
+  font-family: ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(44px, 10vw, 104px);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.mr-op { color: var(--muted); font-weight: 500; padding-bottom: .12em; }
+.mr-field { display: flex; flex-direction: column; align-items: center; }
+.mr-field-name { font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+.mr-field input {
+  field-sizing: content;
+  min-width: 1ch;
+  max-width: 9ch;
+  padding: 0 .08em .06em;
+  border: 0;
+  border-bottom: .07em solid var(--accent-field);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+.mr-field input:focus { outline: none; background: color-mix(in srgb, var(--accent-field) 18%, transparent); }
+.mr-field-a { --accent-field: var(--mr-a); }
+.mr-field-b { --accent-field: var(--mr-b); }
+.mr-field-c { --accent-field: var(--mr-c); }
+
+/* How it works */
+.mr-help { margin-top: 64px; }
+.mr-how { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+.mr-how p { margin: 0; }
+.mr-tip { margin: 32px 0 0; text-align: center; }
+
+@media (max-width: 800px) {
+  .mr-how { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .mr-how { grid-template-columns: 1fr; gap: 20px; }
+  .mr-grip { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-tool { transition: none; }
+}
