@@ -84,7 +84,6 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-group-rulers .mr-pick { padding: 8px 16px; font-size: 17px; background: var(--surface); border-color: transparent; }
 .mr-group-rulers button.mr-pick:hover { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
 .mr-group-rulers .mr-pick-current, .mr-group-rulers button.mr-pick-current:hover { background: var(--ink); color: #fff; }
-.mr-dialog .mr-overview-soon { margin: 20px 0 0; color: var(--muted); font-size: 15px; font-style: italic; }
 
 /* Choosing what to keep when switching rulers */
 .mr-dialog-backdrop {
@@ -392,6 +391,14 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-exp { display: flex; align-items: flex-start; }
 .mr-base { align-self: flex-end; padding-bottom: .06em; }
 .mr-exp-field { font-size: .5em; margin: -.5em 0 0 .04em; } /* lifted so its digits start level with the top of 10 */
+/* Aᴮ: the exponent rides at the top of A's digits. */
+.mr-exp-of-field { margin-top: calc(15px + 6px - .5em); }
+/* ᴮ√A: B small and raised before the root sign. */
+.mr-root-index { font-size: .5em; align-self: flex-start; margin: calc((15px + 6px) * 2 - .55em) -.3em 0 0; }
+/* log_B A: the base sits small and low after "log". */
+.mr-sub-field { font-size: .5em; align-self: flex-end; margin: 0 .12em -.35em 0; }
+/* C rad: the unit after the value, small. */
+.mr-unit { color: var(--muted); font-size: .45em; font-weight: 600; padding: 0 0 .25em .2em; }
 
 /* log A: the function name in front of A, a little smaller than the numbers. */
 .mr-function { color: var(--muted); font-size: .6em; font-weight: 600; line-height: 1; padding: 0 .12em .3em 0; }

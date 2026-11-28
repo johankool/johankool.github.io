@@ -84,3 +84,54 @@ public enum Trig {
         return clean(atanRadians(v / (1 - v * v).squareRoot()) / radiansPerDegree, tolerance: 1e-9)
     }
 }
+
+@_extern(c, "exp") func c_exp(_ x: Double) -> Double
+
+/// Natural logarithm.
+@inline(__always) func ln(_ x: Double) -> Double { c_log(x) }
+
+/// The hyperbolic functions and their inverses, from exp and log, cleaned up like `Trig` so
+/// sinh 0 is exactly 0.
+public enum Hyperbolic {
+    public static func sinh(_ x: Double) -> Double {
+        guard x.isFinite else { return x }
+        // For small x, e^x − e^−x loses digits; the series is better.
+        if x.magnitude < 1e-3 { return x + x * x * x / 6 }
+        let e = c_exp(x)
+        return Trig.clean((e - 1 / e) / 2)
+    }
+
+    public static func cosh(_ x: Double) -> Double {
+        guard x.isFinite else { return .infinity }
+        let e = c_exp(x)
+        return Trig.clean((e + 1 / e) / 2)
+    }
+
+    public static func tanh(_ x: Double) -> Double {
+        if x > 20 { return 1 }
+        if x < -20 { return -1 }
+        if x.magnitude < 1e-3 { return x - x * x * x / 3 }
+        let e2 = c_exp(2 * x)
+        return Trig.clean((e2 - 1) / (e2 + 1))
+    }
+
+    public static func asinh(_ v: Double) -> Double {
+        guard v.isFinite else { return v }
+        let m = v.magnitude
+        let r = m < 1e-3 ? m - m * m * m / 6 : c_log(m + (m * m + 1).squareRoot())
+        return Trig.clean(v < 0 ? -r : r)
+    }
+
+    /// The non-negative x with cosh x = v, or NaN below 1.
+    public static func acosh(_ v: Double) -> Double {
+        guard v >= 1 else { return .nan }
+        return Trig.clean(c_log(v + (v * v - 1).squareRoot()))
+    }
+
+    /// The x with tanh x = v, or NaN outside −1…1.
+    public static func atanh(_ v: Double) -> Double {
+        guard v.magnitude < 1 else { return .nan }
+        if v.magnitude < 1e-3 { return v + v * v * v / 3 }
+        return Trig.clean(0.5 * c_log((1 + v) / (1 - v)))
+    }
+}

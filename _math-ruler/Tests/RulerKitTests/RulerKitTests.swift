@@ -315,7 +315,7 @@ import Testing
 
     @Test func switchingFromAddition() {
         let sum = SlideRule(shift: 3, cursor: 4) // 3 + 4 = 7
-        #expect(sum.keepOptions(switchingTo: .multiplication) == [.values(.a, .b), .values(.a, .c), .values(.b, .c)])
+        #expect(sum.keepOptions(switchingTo: .multiplication) == [.values(.a, .b), .values(.a, .c), .values(.b, .c), .fresh])
         let product = sum.switched(to: .multiplication, keeping: .values(.a, .b))!
         #expect(close(product.c, 12))
         #expect(product.pxPerUnit == SlideRule.defaultZoom(for: .logarithmic))
@@ -502,13 +502,13 @@ import Testing
 
     @Test func switching() {
         let sum = SlideRule() // 3 + 4 = 7
-        #expect(sum.keepOptions(switchingTo: .square) == [.value(.a), .value(.c)])
+        #expect(sum.keepOptions(switchingTo: .square) == [.value(.a), .value(.c), .fresh])
         let keepA = sum.switched(to: .square, keeping: .value(.a))!
         #expect(close(keepA.a, 3) && close(keepA.c, 9))
         let keepC = sum.switched(to: .square, keeping: .value(.c))!
         #expect(close(keepC.c, 7) && close(keepC.a * keepC.a, 7))
         // Back to a two-input ruler: there's no B, so A and C are kept.
-        #expect(square.keepOptions(switchingTo: .multiplication) == [.values(.a, .c)])
+        #expect(square.keepOptions(switchingTo: .multiplication) == [.values(.a, .c), .fresh])
         let product = square.switched(to: .multiplication, keeping: .values(.a, .c))!
         #expect(close(product.a, 3) && close(product.b, 3) && close(product.c, 9))
         // Negative numbers have no square root on a log scale.
@@ -865,5 +865,173 @@ import Testing
         let beyond = SlideRule(operation: .sine, a: 150, b: .nan, c: 0.5)!
         #expect(beyond.switched(to: .arcsine, keeping: .scales)!.c == 150)
         #expect(beyond.switched(to: .arcsine, keeping: .value(.c))!.c == 0.5) // the number itself, now an angle
+    }
+}
+
+@Suite struct NaturalLogTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func lnAndE() {
+        var ln = SlideRule(operation: .naturalLogarithm, a: 10, b: .nan, c: 2.302585092994046)!
+        #expect(close(ln.c, 2.302585092994046))
+        #expect(Operation.naturalLogarithm.title == "ln A = C")
+        let one = ln.set(.c, to: 1)
+        #expect(one && close(ln.a, 2.718281828459045))
+        let exp = ln.switched(to: .naturalExponential, keeping: .scales)!
+        #expect(close(exp.a, 1) && close(exp.c, 2.718281828459045))
+        #expect(Operation.naturalExponential.title == "e\u{1D2C} = C")
+        #expect(!ln.keepOptions(switchingTo: .logarithm).contains(.scales))
+    }
+}
+
+@Suite struct PowerTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func readingsAndEditing() {
+        var p = SlideRule(operation: .power, a: 2, b: 10, c: 1024)!
+        #expect(close(p.a, 2) && close(p.b, 10) && close(p.c, 1024))
+        #expect(p.indexField == .a && p.hairlineTopField == .c && p.hairlineBottomField == .b)
+        #expect(Operation.power.title == "A\u{1D2E} = C")
+        let eight = p.set(.c, to: 8)
+        #expect(eight && close(p.b, 3))
+        let belowOne = p.set(.a, to: 0.5)
+        #expect(!belowOne)
+    }
+
+    @Test func slidingTheBottomScaleKeepsC() {
+        let p = SlideRule(operation: .power, a: 2, b: 6, c: 64)!
+        let moved = SlideRule.dragging(.bottom, from: p, by: 37)
+        #expect(close(moved.c, 64))
+        #expect(moved.a != p.a)
+    }
+
+    @Test func logBaseSharesTheScales() {
+        let p = SlideRule(operation: .power, a: 2, b: 6, c: 64)!
+        #expect(p.keepOptions(switchingTo: .logBase).first == .scales)
+        let log = p.switched(to: .logBase, keeping: .scales)!
+        #expect(close(log.a, 64) && close(log.b, 2) && close(log.c, 6))
+        #expect(log.indexField == .b && log.hairlineTopField == .a && log.hairlineBottomField == .c)
+        var edited = log
+        let base8 = edited.set(.b, to: 8)
+        #expect(base8 && close(edited.c, 2))
+        #expect(Operation.logBase.written(a: "64", b: "2", c: "6") == "log_2 64 = 6")
+    }
+
+    @Test func logLogTicks() {
+        let ticks = LogLogScale.ticks(from: -1, to: 1, pxPerDecade: 420)
+        let labels = Set(ticks.compactMap(\.label))
+        #expect(labels.contains("2") && labels.contains("10") && labels.contains("100"))
+        #expect(ticks.contains { $0.label == "10" && $0.isIndex && $0.x == 0 })
+        #expect(Set(ticks.map(\.index)).count == ticks.count)
+        let xs = ticks.map(\.x)
+        #expect(zip(xs, xs.dropFirst()).allSatisfy { $1 - $0 >= 7 - 1e-9 })
+        // Far out: powers of ten.
+        #expect(LogLogScale.ticks(from: 1.5, to: 2.4, pxPerDecade: 420).contains { $0.label == "10\u{00B9}\u{2070}\u{2070}" })
+    }
+}
+
+@Suite struct HyperbolicTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func values() {
+        #expect(close(Hyperbolic.sinh(1), 1.1752011936438014))
+        #expect(Hyperbolic.cosh(0) == 1 && Hyperbolic.sinh(0) == 0 && Hyperbolic.tanh(0) == 0)
+        #expect(close(Hyperbolic.asinh(Hyperbolic.sinh(2.5)), 2.5))
+        #expect(close(Hyperbolic.atanh(0.5), 0.5493061443340549))
+    }
+
+    @Test func rulers() {
+        var cosh = SlideRule(operation: .hyperbolicCosine, a: -1, b: .nan, c: Hyperbolic.cosh(-1))!
+        #expect(cosh.a == -1 && cosh.hairlineTopField == .a)
+        let two = cosh.set(.c, to: 2)
+        #expect(two && cosh.a < 0 && close(cosh.c, 2))
+        let low = cosh.set(.c, to: 0.5)
+        #expect(!low)
+        var tanh = SlideRule(operation: .hyperbolicTangent, a: 0, b: .nan, c: 0)!
+        let one = tanh.set(.c, to: 1)
+        #expect(!one)
+        let far = SlideRule.dragging(.hairline, from: tanh, by: 64 * 100)
+        #expect(far.a == HyperbolicScale.inputLimit)
+    }
+
+    @Test func ticks() {
+        for function in [HyperbolicFunction.sine, .cosine, .tangent] {
+            let ticks = HyperbolicScale.ticks(function, from: -4, to: 4, pxPerUnit: 64)
+            #expect(!ticks.isEmpty)
+            #expect(Set(ticks.map(\.index)).count == ticks.count)
+            let xs = ticks.map(\.x)
+            #expect(zip(xs, xs.dropFirst()).allSatisfy { $1 - $0 >= 7 - 1e-9 })
+        }
+        let cosh = HyperbolicScale.ticks(.cosine, from: -4, to: 4, pxPerUnit: 64)
+        #expect(cosh.contains { $0.x == 0 && $0.label == "1" })
+        #expect(HyperbolicScale.ticks(.tangent, from: -4, to: 4, pxPerUnit: 64).contains { $0.label == NumberFormat.format(0.5) })
+    }
+}
+
+@Suite struct PlainFactorTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func negation() {
+        var n = SlideRule(operation: .negation, a: 3, b: .nan, c: -3)!
+        #expect(n.a == 3 && n.c == -3 && n.topScaleRange(width: 600).mirrored)
+        let back = n.set(.c, to: 5)
+        #expect(back && n.a == -5)
+        #expect(Operation.negation.written(a: "\u{2212}5", b: "", c: "5") == "\u{2212}(\u{2212}5) = 5")
+        #expect(Operation.negation.title == "\u{2212}A = C")
+    }
+
+    @Test func degreesToRadians() {
+        var d = SlideRule(operation: .degreesToRadians, a: 180, b: .nan, c: Double.pi)!
+        #expect(close(d.c, Double.pi) && d.pxPerUnit == 4)
+        #expect(Operation.degreesToRadians.title == "A\u{00B0} = C rad")
+        let one = d.set(.c, to: 1)
+        #expect(one && close(d.a, 57.29577951308232))
+        // The glass steps through angles.
+        let moved = SlideRule.dragging(.hairline, from: SlideRule(operation: .degreesToRadians, a: 0, b: .nan, c: 0)!, by: 4 * 44)
+        #expect(moved.a == 45)
+    }
+
+    @Test func piTimes() {
+        let p = SlideRule(operation: .piTimes, a: 2, b: .nan, c: 2 * Double.pi)!
+        #expect(close(p.c, 2 * Double.pi))
+        #expect(Operation.piTimes.title == "\u{03C0} \u{00D7} A = C")
+    }
+}
+
+@Suite struct BigNumberTests {
+    @Test func scientific() {
+        #expect(NumberFormat.format(4.623_243_6e48, separator: ",") == "4,62324 \u{00D7} 10\u{2074}\u{2078}")
+        #expect(NumberFormat.format(-1e20, separator: ",") == "\u{2212}1 \u{00D7} 10\u{00B2}\u{2070}")
+        #expect(NumberFormat.format(123_456_789, separator: ",") == "123456789")
+    }
+}
+
+@Suite struct StartFreshTests {
+    @Test func everyRulerCanStartFresh() {
+        let odd = SlideRule(operation: .arctangent, a: -3.4, b: .nan, c: 106.38954)!
+        for target in Operation.allCases where target != odd.operation {
+            #expect(odd.keepOptions(switchingTo: target).last == .fresh)
+            let fresh = odd.switched(to: target, keeping: .fresh)
+            #expect(fresh != nil, "\(target)")
+            if let fresh { #expect(fresh.value(.c).isFinite, "\(target)") }
+        }
+        let log = odd.switched(to: .logarithm, keeping: .fresh)!
+        #expect(log.a == 100 && log.c == 2)
+    }
+}
+
+@Suite struct RootTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func cubeRootOfEight() {
+        var r = SlideRule(operation: .root, a: 8, b: 3, c: 2)!
+        #expect(close(r.a, 8) && close(r.b, 3) && close(r.c, 2))
+        #expect(r.indexField == .c && r.hairlineTopField == .a && r.hairlineBottomField == .b)
+        #expect(Operation.root.title == "\u{1D2E}\u{221A}A = C")
+        #expect(Operation.root.written(a: "8", b: "3", c: "2") == "8^(1/3) = 2")
+        let square = r.set(.b, to: 2)
+        #expect(square && close(r.c, 8.0.squareRoot()))
+        let fromPower = SlideRule(operation: .power, a: 2, b: 6, c: 64)!.switched(to: .root, keeping: .scales)!
+        #expect(close(fromPower.a, 64) && close(fromPower.b, 6) && close(fromPower.c, 2))
     }
 }

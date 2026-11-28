@@ -268,6 +268,8 @@ struct ScaleTicks {
         case .logarithmic: return LogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit)
         case .degrees: return AngleScale.ticks(from: lower, to: upper, pxPerDegree: pxPerUnit)
         case let .trig(function): return TrigScale.ticks(function, from: lower, to: upper, pxPerDegree: pxPerUnit)
+        case .logLog: return LogLogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit)
+        case let .hyperbolic(function): return HyperbolicScale.ticks(function, from: lower, to: upper, pxPerUnit: pxPerUnit)
         }
     }
 

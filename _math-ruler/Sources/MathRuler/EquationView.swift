@@ -64,8 +64,43 @@ struct EquationView {
         case .arcsine: return "the angle whose sine is"
         case .arccosine: return "the angle whose cosine is"
         case .arctangent: return "the angle whose tangent is"
+        case .hyperbolicSine: return "hyperbolic sine of"
+        case .hyperbolicCosine: return "hyperbolic cosine of"
+        case .hyperbolicTangent: return "hyperbolic tangent of"
         default: return "sine of"
         }
+    }
+
+    /// Why a typed value doesn't fit, for the one that was rejected.
+    var hint: String? {
+        guard let rejected else { return nil }
+        let op = ruler.operation
+        if (rejected == .c && op.isLogarithm) || (rejected == .a && op.isExponential) {
+            return "That\u{2019}s beyond the ruler: it reaches from 10\u{207B}\u{00B9}\u{00B2} to 10\u{00B9}\u{00B2}."
+        }
+        if rejected == .a && (op == .arcsine || op == .arccosine) {
+            return "A sine or cosine only goes from \u{2212}1 to 1, so no angle has that one."
+        }
+        if rejected == .c && (op == .sine || op == .cosine) {
+            return "A sine or cosine only goes from \u{2212}1 to 1, so no angle gives that."
+        }
+        if rejected == .c && op == .hyperbolicTangent { return "tanh stays between \u{2212}1 and 1, never quite reaching them." }
+        if rejected == .c && op == .hyperbolicCosine { return "cosh is never below 1." }
+        if op == .power || op == .root {
+            return "The log-log scale holds numbers from just above 1 up to 10\u{00B3}\u{2070}\u{2070}: A and C have to be in there, and B above 0."
+        }
+        if op == .logBase {
+            return "The log-log scale holds numbers from just above 1 up to 10\u{00B3}\u{2070}\u{2070}: A and B have to be in there, and C above 0."
+        }
+        if op.scale == .linear { return "That\u{2019}s beyond the ruler." }
+        return "A log scale only holds numbers above 0, so that one doesn\u{2019}t fit."
+    }
+
+    /// The unit written after C, if any.
+    var resultUnit: String? {
+        if ruler.operation.isInverseTrig { return "\u{00B0}" }
+        if ruler.operation == .degreesToRadians { return "rad" }
+        return nil
     }
 
     var body: some View {
@@ -78,12 +113,55 @@ struct EquationView {
                         ruler.operation == .cube ? "3" : "2"
                     }
                 }
-            case .exponential:
-                // 10 with A raised as its exponent, still a full input.
+            case .exponential, .naturalExponential:
+                // 10 (or e) with A raised as its exponent, still a full input.
                 span(.class("mr-exp")) {
-                    span(.class("mr-base"), .custom(name: "aria-label", value: "10 to the power")) { "10" }
+                    span(.class("mr-base"), .custom(name: "aria-label", value: ruler.operation == .exponential ? "10 to the power" : "e to the power")) {
+                        ruler.operation == .exponential ? "10" : "e"
+                    }
                     span(.class("mr-exp-field")) { field(.a) }
                 }
+            case .power:
+                // A with B raised as its exponent.
+                span(.class("mr-exp")) {
+                    field(.a)
+                    span(.class("mr-exp-field mr-exp-of-field"), .custom(name: "aria-label", value: "to the power")) { field(.b) }
+                }
+            case .logBase:
+                // log with B as a small, lowered base, then A.
+                span(.class("mr-root")) {
+                    span(.class("mr-function"), .custom(name: "aria-label", value: "logarithm base")) { "log" }
+                    span(.class("mr-sub-field")) { field(.b) }
+                    field(.a)
+                }
+            case .root:
+                // The B small and raised in the crook of the root sign, then A.
+                span(.class("mr-root")) {
+                    span(.class("mr-root-index"), .custom(name: "aria-label", value: "root number")) { field(.b) }
+                    span(.class("mr-radical"), .custom(name: "aria-label", value: "root of")) { "\u{221A}" }
+                    field(.a)
+                }
+            case .naturalLogarithm, .hyperbolicSine, .hyperbolicCosine, .hyperbolicTangent:
+                span(.class("mr-root")) {
+                    span(.class("mr-function"), .custom(name: "aria-label", value: ruler.operation == .naturalLogarithm ? "natural logarithm of" : trigName)) {
+                        ruler.operation.symbol
+                    }
+                    field(.a)
+                }
+            case .negation:
+                span(.class("mr-root")) {
+                    span(.class("mr-radical"), .custom(name: "aria-label", value: "minus")) { "\u{2212}" }
+                    field(.a)
+                }
+            case .degreesToRadians:
+                span(.class("mr-root")) {
+                    field(.a)
+                    span(.class("mr-degree"), .custom(name: "aria-label", value: "degrees")) { "\u{00B0}" }
+                }
+            case .piTimes:
+                span(.class("mr-base"), .custom(name: "aria-label", value: "pi")) { "\u{03C0}" }
+                span(.class("mr-op"), .custom(name: "aria-hidden", value: "true")) { "\u{00D7}" }
+                field(.a)
             case .reciprocal:
                 // 1 over A: the 1 is a fixed number, not an input.
                 span(.class("mr-base mr-one"), .custom(name: "aria-label", value: "1 divided by")) { "1" }
@@ -118,11 +196,12 @@ struct EquationView {
                 field(.b)
             }
             span(.class("mr-op"), .custom(name: "aria-hidden", value: "true")) { "=" }
-            if ruler.operation.isInverseTrig {
-                // The angle with its degree sign, kept together.
+            if let unit = resultUnit {
+                // The value with its unit, kept together: an angle's degree sign, or rad.
                 span(.class("mr-root")) {
                     field(.c)
-                    span(.class("mr-degree"), .custom(name: "aria-label", value: "degrees")) { "\u{00B0}" }
+                    span(.class(NumberFormat.same(unit, "rad") ? "mr-unit" : "mr-degree"),
+                         .custom(name: "aria-label", value: NumberFormat.same(unit, "rad") ? "radians" : "degrees")) { unit }
                 }
             } else {
                 field(.c)
@@ -135,17 +214,7 @@ struct EquationView {
             }
         }
         p(.class("mr-hint"), .custom(name: "aria-live", value: "polite")) {
-            if (rejected == .c && ruler.operation == .logarithm) || (rejected == .a && ruler.operation == .exponential) {
-                "That\u{2019}s beyond the ruler: it reaches from 10\u{207B}\u{00B9}\u{00B2} to 10\u{00B9}\u{00B2}."
-            } else if rejected == .a && (ruler.operation == .arcsine || ruler.operation == .arccosine) {
-                "A sine or cosine only goes from \u{2212}1 to 1, so no angle has that one."
-            } else if rejected == .c && (ruler.operation == .sine || ruler.operation == .cosine) {
-                "A sine or cosine only goes from \u{2212}1 to 1, so no angle gives that."
-            } else if rejected != nil && ruler.operation.isTrig {
-                "That\u{2019}s beyond the ruler."
-            } else if rejected != nil {
-                "A log scale only holds numbers above 0, so that one doesn\u{2019}t fit."
-            }
+            if let hint { hint }
         }
     }
 }

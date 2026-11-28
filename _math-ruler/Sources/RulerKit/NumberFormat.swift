@@ -47,6 +47,13 @@ public enum NumberFormat {
     public static func format(_ x: Double, maxFractionDigits: Int = 6, separator: String = decimalSeparator) -> String {
         if x.isInfinite { return x < 0 ? minus + "\u{221E}" : "\u{221E}" }
         guard x.isFinite else { return "–" }
+        // Huge numbers (powers reach 10^300) in scientific form: 4,62324 × 10⁴⁸.
+        if x.magnitude >= 1e15 {
+            var e = decade(log10(x.magnitude))
+            var units = (x / power10(e) * 100_000).rounded()
+            if units.magnitude >= 1_000_000 { e += 1; units = (x / power10(e) * 100_000).rounded() }
+            return decimal(units: Int64(units), exponent: -5, separator: separator) + " \u{00D7} 10" + LogScale.superscript(e)
+        }
         let scaled = (x * power10(maxFractionDigits)).rounded()
         guard scaled.magnitude < 9.0e18 else {
             // Too large for the fixed-point route: whole numbers only.
