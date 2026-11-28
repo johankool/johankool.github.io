@@ -115,7 +115,7 @@ struct SlideRuleView {
                 }
 
                 div(
-                    .class("mr-scale mr-top"),
+                    .class("mr-scale mr-top" + (ruler.operation.isLogLog && ruler.belowOne ? " mr-below-one" : "")),
                     .tabindex(0),
                     .role("slider"),
                     .custom(name: "aria-label", value: "Top scale"),
@@ -130,7 +130,7 @@ struct SlideRuleView {
                                 .style(["left": px(range.lowerBound * ruler.pxPerUnit), "width": px((range.upperBound - range.lowerBound) * ruler.pxPerUnit)])
                             ) {}
                         }
-                        ScaleTicks(lower: top.0, upper: top.1, pxPerUnit: topScale.pxPerUnit, marks: ruler.operation.topMarks, mirrored: topScale.mirrored)
+                        ScaleTicks(lower: top.0, upper: top.1, pxPerUnit: topScale.pxPerUnit, marks: ruler.operation.topMarks, mirrored: topScale.mirrored, belowOne: ruler.belowOne)
                     }
                     .offset(x: ruler.topZeroX)
                 }
@@ -208,6 +208,17 @@ struct SlideRuleView {
                     .onClick { showAll() }
                 button(.class("mr-tool"), .custom(name: "aria-label", value: "Zoom in")) { "+" }
                     .onClick { zoom(2) }
+                // The log-log rulers have a second top scale for numbers below 1.
+                if ruler.operation.isLogLog {
+                    button(.class("mr-tool mr-tool-wide mr-tool-branch"), .custom(name: "aria-pressed", value: ruler.belowOne ? "true" : "false")) {
+                        ruler.belowOne ? "Numbers above 1" : "Numbers below 1"
+                    }
+                    .onClick {
+                        var flipped = ruler
+                        flipped.flipBranch()
+                        ruler = flipped
+                    }
+                }
             }
         }
     }
@@ -261,6 +272,8 @@ struct ScaleTicks {
     var marks: ScaleMarks
     /// For a scale that runs backwards: ticks drawn to the left of the index instead.
     var mirrored: Bool = false
+    /// For a log-log scale: the LL0 marks, for numbers below 1.
+    var belowOne: Bool = false
 
     var ticks: [Tick] {
         switch marks {
@@ -268,7 +281,7 @@ struct ScaleTicks {
         case .logarithmic: return LogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit)
         case .degrees: return AngleScale.ticks(from: lower, to: upper, pxPerDegree: pxPerUnit)
         case let .trig(function): return TrigScale.ticks(function, from: lower, to: upper, pxPerDegree: pxPerUnit)
-        case .logLog: return LogLogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit)
+        case .logLog: return LogLogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit, belowOne: belowOne)
         case let .hyperbolic(function): return HyperbolicScale.ticks(function, from: lower, to: upper, pxPerUnit: pxPerUnit)
         }
     }

@@ -212,7 +212,6 @@ struct SwitchDialog {
         if case let .value(field) = keep, ruler.value(field).isNaN { return "No " + field.letter + " to keep" }
         if (target == .sine || target == .cosine), keep == .value(.c) { return "Needs C from \u{2212}1 to 1" }
         if (target == .arcsine || target == .arccosine), keep == .value(.a) { return "Needs A from \u{2212}1 to 1" }
-        if target.isLogLog { return "Needs numbers above 1" }
         // Only blame the sign when a kept value really is 0 or below.
         let kept: [Double]
         switch keep {
@@ -379,21 +378,21 @@ struct HowItWorks {
                 Item(title: "Slide the top scale", text: "A changes on the log-log scale, B stays. C follows: the same power of a bigger number."),
                 Item(title: "Slide the bottom scale", text: "A and B trade, and C stays put: 2\u{2076} and 4\u{00B3} and 8\u{00B2} are all 64."),
                 Item(title: "Slide the glass", text: "B changes, and C climbs fast: each step of B multiplies log C."),
-                Item(title: "Drag the bottom strip", text: "Everything moves at once. The log-log scale runs from just above 1 to 10\u{00B3}\u{2070}\u{2070}."),
+                Item(title: "Below 1", text: "Numbers below 1 have their own LL0 scale, where each sits in the place of its reciprocal: " + NumberFormat.format(0.5) + " where 2 is. Switch with the button under the ruler; powers stay on their side of 1."),
             ]
         case .root:
             return [
                 Item(title: "Slide the top scale", text: "C changes on the log-log scale. With B kept, A follows: C multiplied by itself B times."),
                 Item(title: "Slide the bottom scale", text: "B and C trade, and A stays put: the square root of 64 is 8, the cube root 4, the sixth root 2."),
                 Item(title: "Slide the glass", text: "B changes and A with it. A bigger root of the same A is a smaller C, closer to 1."),
-                Item(title: "Drag the bottom strip", text: "Everything moves at once. The log-log scale runs from just above 1 to 10\u{00B3}\u{2070}\u{2070}."),
+                Item(title: "Below 1", text: "Numbers below 1 have their own LL0 scale, where each sits in the place of its reciprocal: " + NumberFormat.format(0.5) + " where 2 is. Switch with the button under the ruler; powers stay on their side of 1."),
             ]
         case .logBase:
             return [
                 Item(title: "Slide the top scale", text: "The base B changes on the log-log scale. With A kept, a bigger base needs a smaller C."),
                 Item(title: "Slide the bottom scale", text: "B and C trade, and A stays put: log\u{2082} 64 = 6 and log\u{2088} 64 = 2."),
                 Item(title: "Slide the glass", text: "C changes, and A climbs with it: C counts how many times B multiplies into A."),
-                Item(title: "Drag the bottom strip", text: "Everything moves at once. The log-log scale runs from just above 1 to 10\u{00B3}\u{2070}\u{2070}."),
+                Item(title: "Below 1", text: "Numbers below 1 have their own LL0 scale, where each sits in the place of its reciprocal: " + NumberFormat.format(0.5) + " where 2 is. Switch with the button under the ruler; powers stay on their side of 1."),
             ]
         case .hyperbolicSine, .hyperbolicCosine, .hyperbolicTangent:
             let shape: String

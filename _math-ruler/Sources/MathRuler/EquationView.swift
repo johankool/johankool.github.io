@@ -87,10 +87,10 @@ struct EquationView {
         if rejected == .c && op == .hyperbolicTangent { return "tanh stays between \u{2212}1 and 1, never quite reaching them." }
         if rejected == .c && op == .hyperbolicCosine { return "cosh is never below 1." }
         if op == .power || op == .root {
-            return "The log-log scale holds numbers from just above 1 up to 10\u{00B3}\u{2070}\u{2070}: A and C have to be in there, and B above 0."
+            return "The log-log scales hold numbers from 10\u{207B}\u{00B3}\u{2070}\u{2070} to 10\u{00B3}\u{2070}\u{2070}, all but 1: A and C have to be on the same side of 1, and B above 0."
         }
         if op == .logBase {
-            return "The log-log scale holds numbers from just above 1 up to 10\u{00B3}\u{2070}\u{2070}: A and B have to be in there, and C above 0."
+            return "The log-log scales hold numbers from 10\u{207B}\u{00B3}\u{2070}\u{2070} to 10\u{00B3}\u{2070}\u{2070}, all but 1: A and B have to be on the same side of 1, and C above 0."
         }
         if op.scale == .linear { return "That\u{2019}s beyond the ruler." }
         return "A log scale only holds numbers above 0, so that one doesn\u{2019}t fit."

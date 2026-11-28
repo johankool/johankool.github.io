@@ -91,13 +91,18 @@ enum MarkPicker {
 /// 0, 10¹⁰ at 1 and 10^100 at 2, while numbers just above 1 spread out to the left. Against an
 /// ordinary log scale it raises to powers: moving along by log B multiplies log A by B.
 ///
-/// It holds numbers above 1, up to 10^300.
+/// It holds numbers above 1, up to 10^300. Its partner, the LL0 scale, holds numbers below 1 at
+/// log₁₀(−log₁₀ x), down to 10^−300: each one sits where its reciprocal sits on the LL scale, so
+/// 0.5 is where 2 is and 0.1 where 10 is. Powers keep a number on its side of 1, so a ruler uses
+/// one of the two at a time.
 public enum LogLogScale {
-    public static let lowest: Double = -6          // 1.0000023
-    public static let highest: Double = 2.4771     // log₁₀(300): about 10^300
+    public static let lowest: Double = -6          // 1.0000023, or 0.9999977
+    public static let highest: Double = 2.4771     // log₁₀(300): about 10^300, or 10^−300
 
-    public static func position(_ x: Double) -> Double { log10(log10(x)) }
-    public static func value(_ u: Double) -> Double { exp10(exp10(u)) }
+    public static func position(_ x: Double) -> Double { log10(log10(x).magnitude) }
+    public static func value(_ u: Double, belowOne: Bool = false) -> Double {
+        belowOne ? exp10(-exp10(u)) : exp10(exp10(u))
+    }
 
     static let minTickSpacing: Double = 7
     static let minLabelSpacing: Double = 44
@@ -105,7 +110,97 @@ public enum LogLogScale {
     /// How many pixels one unit of x takes at x, at `px` pixels per decade of log x.
     static func pxPerValue(_ x: Double, px: Double) -> Double { px / (ln10 * x * ln(x)) }
 
-    public static func ticks(from lower: Double, to upper: Double, pxPerDecade px: Double) -> [Tick] {
+    public static func ticks(from lower: Double, to upper: Double, pxPerDecade px: Double, belowOne: Bool = false) -> [Tick] {
+        belowOne ? belowOneTicks(from: lower, to: upper, px: px) : aboveOneTicks(from: lower, to: upper, px: px)
+    }
+
+    /// The LL0 scale: numbers below 1, close to 1 on the left, tiny ones on the right.
+    static func belowOneTicks(from lower: Double, to upper: Double, px: Double) -> [Tick] {
+        let lower = max(lower, lowest - 0.5), upper = min(upper, highest)
+        guard lower <= upper, px > 0 else { return [] }
+        let vNear = value(lower, belowOne: true), vFar = value(upper, belowOne: true)
+        var candidates: [MarkPicker.Candidate] = []
+
+        func add(_ v: Double, priority: Int, labelled: Bool, id: Int64) {
+            guard v > 0, v < 1 else { return }
+            let u = position(v)
+            guard u >= lower - 1e-9, u <= upper + 1e-9 else { return }
+            var label: String?
+            if labelled {
+                // Down to a thousandth as decimals, smaller ones as powers of ten.
+                if v >= 0.001 {
+                    label = NumberFormat.format(v)
+                } else if lead(v) == 1 {
+                    label = "10" + LogScale.superscript(decade(log10(v) + 1e-9))
+                }
+            }
+            candidates.append(MarkPicker.Candidate(id: id, x: u * px, label: label, priority: priority, isIndex: v == 0.1))
+        }
+        /// 1, 2 or 5 as the leading digit of x, else 0.
+        func lead(_ x: Double) -> Double {
+            guard x > 0 else { return 0 }
+            return (x / power10(decade(log10(x))) * 1e6).rounded() / 1e6
+        }
+
+        // v·(−ln v) rises to 1/e at v = 1/e and falls again: marks of a step are far enough apart
+        // where it stays below this step's limit, near 0 and near 1.
+        func g(_ v: Double) -> Double { -v * ln(v) }
+        let peakAt = 0.36787944117144233
+        let steps = MarkPicker.steps(coarsest: -1, finest: -6)
+        for (i, step) in steps.enumerated() {
+            let limit = px * step.value / (minTickSpacing * ln10)
+            var intervals: [(Double, Double)] = []
+            if limit >= g(peakAt) {
+                intervals = [(vFar, vNear)]
+            } else {
+                var lo = 0.0, hi = peakAt
+                for _ in 0..<60 { let mid = (lo + hi) / 2; if g(mid) <= limit { lo = mid } else { hi = mid } }
+                let v1 = lo
+                lo = peakAt; hi = 1
+                for _ in 0..<60 { let mid = (lo + hi) / 2; if g(mid) <= limit { hi = mid } else { lo = mid } }
+                let v2 = hi
+                intervals = [(vFar, min(vNear, v1)), (max(vFar, v2), vNear)]
+            }
+            for (low, high) in intervals where low <= high {
+                let first = (low / step.value).rounded(.up), last = (high / step.value).rounded(.down)
+                guard first <= last, last - first < 4000 else { continue }
+                for n in Int64(first)...Int64(last) {
+                    let v = step.snap(Double(n) * step.value)
+                    guard v > 0, v < 1 else { continue }
+                    if steps[0..<i].contains(where: { MarkPicker.multiple(v, of: $0) }) { continue }
+                    let (l, nearOne) = (lead(v), lead(step.snap(1 - v)))
+                    let priority: Int
+                    if v == 0.1 { priority = 0 }
+                    else if l == 1 || nearOne == 1 || v == 0.5 { priority = 1 }      // 0.01, 0.9, 0.99
+                    else if l == 2 || l == 5 || nearOne == 2 || nearOne == 5 { priority = 2 }
+                    else { priority = 3 + i }
+                    let spacing = px * step.value / (ln10 * g(v))
+                    add(v, priority: priority, labelled: priority <= 2 || spacing >= minLabelSpacing,
+                        id: 3_000_000_000_000 + Int64((v * 10_000_000).rounded()))
+                }
+            }
+        }
+        // Below a millionth: 1 to 9 times a negative power of ten.
+        if vFar < 0.000_001 {
+            let eLow = max(7, -decade(log10(min(vNear, 0.000_001))))
+            let eHigh = min(300, -decade(log10(vFar)) + 1)
+            if eLow <= eHigh {
+                for e in eLow...eHigh {
+                    for m in 1...9 {
+                        let lead = Double(e) / power10(decade(log10(Double(e))))
+                        let nice = lead == 1 || lead == 2 || lead == 5
+                        let priority = m == 1 ? (nice ? 1 : 2) : (m == 2 || m == 5 ? 4 : 5)
+                        add(Double(m) * power10(-e), priority: priority, labelled: m == 1,
+                            id: 4_000_000_000_000 + Int64(e) * 10 + Int64(m))
+                    }
+                }
+            }
+        }
+        return MarkPicker.ticks(candidates, minSpacing: minTickSpacing)
+    }
+
+    /// The LL scale: numbers above 1.
+    static func aboveOneTicks(from lower: Double, to upper: Double, px: Double) -> [Tick] {
         let lower = max(lower, lowest - 0.5), upper = min(upper, highest)
         guard lower <= upper, px > 0 else { return [] }
         let xLow = value(lower), xHigh = value(upper)
@@ -184,16 +279,16 @@ public enum LogLogScale {
         return MarkPicker.ticks(candidates, minSpacing: minTickSpacing)
     }
 
-    public static func snap(_ u: Double, pxPerDecade px: Double) -> Double {
+    public static func snap(_ u: Double, pxPerDecade px: Double, belowOne: Bool = false) -> Double {
         let reach = 40 / px
-        return MarkPicker.snap(u, ticks: ticks(from: u - reach, to: u + reach, pxPerDecade: px), pxPerUnit: px)
+        return MarkPicker.snap(u, ticks: ticks(from: u - reach, to: u + reach, pxPerDecade: px, belowOne: belowOne), pxPerUnit: px)
     }
 
-    public static func step(from u: Double, direction: Double, labelled: Bool, pxPerDecade px: Double) -> Double {
+    public static func step(from u: Double, direction: Double, labelled: Bool, pxPerDecade px: Double, belowOne: Bool = false) -> Double {
         let reach = max(0.5, 400 / px)
         let range = direction > 0 ? (u, u + reach) : (u - reach, u)
         return MarkPicker.step(from: u, direction: direction, labelled: labelled,
-                               ticks: ticks(from: range.0, to: range.1, pxPerDecade: px), pxPerUnit: px, fallback: 0.05)
+                               ticks: ticks(from: range.0, to: range.1, pxPerDecade: px, belowOne: belowOne), pxPerUnit: px, fallback: 0.05)
     }
 }
 

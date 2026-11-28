@@ -568,7 +568,9 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
             if let base, let exponent { res = c_pow(base, exponent) }
             else if let base, let res { exponent = base == 1 ? .nan : log10(res) / log10(base) }
             else if let exponent, let res { base = exponent == 0 ? .nan : c_pow(res, 1 / exponent) }
-            guard let base, let exponent, let res, base > 1, exponent > 0, res > 1, res.isFinite else { return nil }
+            // Above 1 on the LL scale or below 1 on the LL0 scale: a power stays on its side of 1.
+            guard let base, let exponent, let res, base > 0, base != 1, exponent > 0, res > 0, res != 1,
+                  res.isFinite, (base > 1) == (res > 1) else { return nil }
             var values: [Double] = [0, 0, 0]
             for (f, v) in [(roles.base, base), (roles.exponent, exponent), (roles.result, res)] {
                 values[f == .a ? 0 : (f == .b ? 1 : 2)] = v
@@ -628,6 +630,8 @@ public struct SlideRule: Equatable, Sendable {
     public var origin: Double
     /// Pixels per unit (linear) or per decade (log).
     public var pxPerUnit: Double
+    /// For the log-log rulers: whether the top scale is the LL0 scale, for numbers below 1.
+    public var belowOne = false
 
     public init(operation: Operation = .addition, shift: Double = 3, cursor: Double = 4, origin: Double = -1.5, pxPerUnit: Double = 64) {
         self.operation = operation
@@ -668,9 +672,9 @@ public struct SlideRule: Equatable, Sendable {
     /// For the log-log rulers: a value by its role.
     func logLogValue(_ field: Field) -> Double {
         let roles = operation.logLogRoles
-        if field == roles.base { return LogLogScale.value(shift) }
+        if field == roles.base { return LogLogScale.value(shift, belowOne: belowOne) }
         if field == roles.exponent { return exp10(cursor) }
-        return LogLogScale.value(shift + cursor)
+        return LogLogScale.value(shift + cursor, belowOne: belowOne)
     }
 
     public var a: Double {
@@ -825,13 +829,21 @@ public struct SlideRule: Equatable, Sendable {
     /// Where the scales slide to: on the log-log rulers the top reading above the index is on
     /// the log-log scale, so it snaps to that scale's marks.
     func snapShift(_ reading: Double) -> Double {
-        operation.isLogLog ? LogLogScale.snap(reading, pxPerDecade: pxPerUnit) : snap(reading)
+        operation.isLogLog ? LogLogScale.snap(reading, pxPerDecade: pxPerUnit, belowOne: belowOne) : snap(reading)
     }
 
     func stepShift(from reading: Double, direction: Double, large: Bool) -> Double {
         operation.isLogLog
-            ? LogLogScale.step(from: reading, direction: direction, labelled: large, pxPerDecade: pxPerUnit)
+            ? LogLogScale.step(from: reading, direction: direction, labelled: large, pxPerDecade: pxPerUnit, belowOne: belowOne)
             : step(from: reading, direction: direction, large: large)
+    }
+
+    /// For the log-log rulers: switches between the LL scale (above 1) and the LL0 scale (below
+    /// 1). Everything stays where it is, so the base and the result turn into their reciprocals:
+    /// 2³ = 8 becomes 0.5³ = 0.125.
+    public mutating func flipBranch() {
+        guard operation.isLogLog else { return }
+        belowOne.toggle()
     }
 
     /// Keeps the log-log scale's readings, above the index and above the glass, on that scale.
@@ -995,13 +1007,14 @@ public struct SlideRule: Equatable, Sendable {
             let roles = operation.logLogRoles
             func get(_ f: Field) -> Double { f == .a ? a : (f == .b ? b : c) }
             let base = get(roles.base), exponent = get(roles.exponent)
-            guard base > 1, exponent > 0 else { return false }
+            guard base > 0, base != 1, exponent > 0 else { return false }
             let newShift = LogLogScale.position(base), newCursor = log10(exponent)
             let top = newShift + newCursor
             guard newShift >= LogLogScale.lowest, newShift <= LogLogScale.highest,
                   top >= LogLogScale.lowest, top <= LogLogScale.highest + 1e-9 else { return false }
             shift = newShift
             cursor = newCursor
+            belowOne = base < 1
             return true
         }
         let atIndex = operation.readsResultUnderGlass ? a : c

@@ -33,6 +33,7 @@ plugins:
   
 header_pages:
   - apps/index.md
+  - math-ruler/index.html
 
 # The apps' iCloud container, for /tournament/. API tokens come from CloudKit Console → API Access →
 # Tokens, one per environment, with this site as an allowed origin. They only identify the container:

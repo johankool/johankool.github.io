@@ -894,8 +894,8 @@ import Testing
         #expect(Operation.power.title == "A\u{1D2E} = C")
         let eight = p.set(.c, to: 8)
         #expect(eight && close(p.b, 3))
-        let belowOne = p.set(.a, to: 0.5)
-        #expect(!belowOne)
+        let one = p.set(.a, to: 1)
+        #expect(!one)
     }
 
     @Test func slidingTheBottomScaleKeepsC() {
@@ -1033,5 +1033,49 @@ import Testing
         #expect(square && close(r.c, 8.0.squareRoot()))
         let fromPower = SlideRule(operation: .power, a: 2, b: 6, c: 64)!.switched(to: .root, keeping: .scales)!
         #expect(close(fromPower.a, 64) && close(fromPower.b, 6) && close(fromPower.c, 2))
+    }
+}
+
+@Suite struct BelowOneTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func powersBelowOne() {
+        var p = SlideRule(operation: .power, a: 0.5, b: 3, c: 0.125)!
+        #expect(p.belowOne && close(p.a, 0.5) && close(p.c, 0.125))
+        // 0.5 sits where 2 does.
+        #expect(close(p.shift, LogLogScale.position(2)))
+        let backUp = p.set(.a, to: 2)
+        #expect(backUp && !p.belowOne && close(p.c, 8))
+        // A and C on different sides of 1: no power does that.
+        let across = p.set(.c, to: 0.5)
+        #expect(!across)
+    }
+
+    @Test func flippingTurnsValuesIntoReciprocals() {
+        var p = SlideRule(operation: .power, a: 2, b: 3, c: 8)!
+        p.flipBranch()
+        #expect(p.belowOne && close(p.a, 0.5) && close(p.b, 3) && close(p.c, 0.125))
+        var log = p.switched(to: .logBase, keeping: .scales)!
+        #expect(close(log.a, 0.125) && close(log.b, 0.5) && close(log.c, 3))
+        let tenth = log.set(.b, to: 0.1)
+        #expect(tenth && close(log.c, 0.903089986991944))
+        var root = SlideRule(operation: .root, a: 0.001, b: 3, c: 0.1)!
+        #expect(root.belowOne && close(root.c, 0.1))
+        root.flipBranch()
+        #expect(close(root.a, 1000) && close(root.c, 10))
+    }
+
+    @Test func ll0Ticks() {
+        let ticks = LogLogScale.ticks(from: -1, to: 1, pxPerDecade: 420, belowOne: true)
+        let labels = Set(ticks.compactMap(\.label))
+        #expect(labels.contains(NumberFormat.format(0.5)) && labels.contains(NumberFormat.format(0.1)) && labels.contains(NumberFormat.format(0.7)))
+        #expect(ticks.contains { $0.isIndex && $0.x.magnitude < 1e-9 })
+        #expect(ticks.contains { $0.label == "10\u{207B}\u{2074}" })
+        #expect(Set(ticks.map(\.index)).count == ticks.count)
+        let xs = ticks.map(\.x)
+        #expect(zip(xs, xs.dropFirst()).allSatisfy { $1 - $0 >= 7 - 1e-9 })
+        #expect(LogLogScale.ticks(from: 1.5, to: 2.4, pxPerDecade: 420, belowOne: true).contains { $0.label == "10\u{207B}\u{00B9}\u{2070}\u{2070}" })
+        // Snapping lands on 0.5.
+        #expect(close(LogLogScale.snap(LogLogScale.position(0.5) + 0.003, pxPerDecade: 420, belowOne: true), LogLogScale.position(0.5)))
     }
 }

@@ -224,6 +224,9 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
   white-space: nowrap;
 }
 .mr-top .mr-label { bottom: 32px; }
+/* The LL0 scale, for numbers below 1, in red like on a real slide rule. */
+.mr-below-one .mr-label { color: #C8102E; }
+.mr-below-one .mr-tick.mr-major { background: #C8102E; }
 .mr-bottom .mr-label { top: 32px; }
 .mr-zero .mr-label { font-weight: 800; }
 .mr-top .mr-zero .mr-label { bottom: 44px; }
