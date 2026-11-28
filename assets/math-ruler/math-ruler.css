@@ -50,15 +50,11 @@
   padding: 8px 24px 40px;
   box-sizing: border-box;
   background: var(--accent);
-}
-.mr-picker-list {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  align-items: center;
+  gap: 10px 14px;
 }
 .mr-pick {
   display: inline-block;
@@ -74,8 +70,21 @@
 }
 button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-pick-current, button.mr-pick-current:hover { background: var(--ink); color: #fff; transform: none; cursor: default; }
-.mr-pick-soon { border-style: dashed; background: transparent; font-weight: 600; opacity: .6; cursor: default; }
 .mr-pick:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* The way into the overview: quieter than the current ruler, with an arrow that hints at more. */
+.mr-pick-other { border-color: transparent; background: rgb(255 255 255 / .55); font-weight: 600; }
+.mr-pick-other::after { content: " \2192"; }
+
+/* All rulers, grouped */
+.mr-dialog.mr-overview { max-width: 560px; }
+.mr-group { margin: 18px 0 0; }
+.apps main .mr-group h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.mr-dialog .mr-group-note { margin: 2px 0 10px; color: var(--muted); font-size: 15px; }
+.mr-group-rulers { display: flex; flex-wrap: wrap; gap: 8px; }
+.mr-group-rulers .mr-pick { padding: 8px 16px; font-size: 17px; background: var(--surface); border-color: transparent; }
+.mr-group-rulers button.mr-pick:hover { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.mr-group-rulers .mr-pick-current, .mr-group-rulers button.mr-pick-current:hover { background: var(--ink); color: #fff; }
+.mr-dialog .mr-overview-soon { margin: 20px 0 0; color: var(--muted); font-size: 15px; font-style: italic; }
 
 /* Choosing what to keep when switching rulers */
 .mr-dialog-backdrop {
@@ -202,6 +211,8 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-tick.mr-half { height: 18px; background: rgb(29 29 31 / .6); }
 .mr-tick.mr-major { height: 28px; background: var(--ink); }
 .mr-tick.mr-zero { width: 3px; margin-left: -1.5px; height: 40px; }
+/* The angles an inverse trig ruler answers with. */
+.mr-principal { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--mr-c) 22%, transparent); }
 .mr-top .mr-tick { bottom: 0; }
 .mr-bottom .mr-tick { top: 0; }
 .mr-label {
@@ -358,7 +369,7 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
   padding: 0 24px;
   font-family: ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-variant-numeric: tabular-nums;
-  font-size: clamp(44px, 10vw, 104px);
+  font-size: clamp(34px, 7vw, 80px);
   font-weight: 700;
   line-height: 1;
   color: var(--ink);
@@ -377,6 +388,15 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 /* √A: the radical sign in front of A. */
 .mr-root { display: flex; align-items: flex-end; gap: .04em; }
 .mr-radical { color: var(--muted); font-weight: 500; line-height: 1; padding-bottom: .12em; }
+/* 10ᴬ: A raised and smaller, as an exponent, but still an input you can type in. */
+.mr-exp { display: flex; align-items: flex-start; }
+.mr-base { align-self: flex-end; padding-bottom: .06em; }
+.mr-exp-field { font-size: .5em; margin: -.5em 0 0 .04em; } /* lifted so its digits start level with the top of 10 */
+
+/* log A: the function name in front of A, a little smaller than the numbers. */
+.mr-function { color: var(--muted); font-size: .6em; font-weight: 600; line-height: 1; padding: 0 .12em .3em 0; }
+/* sin A°: the degree sign rides high after the angle, level with the top of its digits. */
+.mr-degree { align-self: flex-start; margin: calc(15px + 6px) 0 0 -.12em; color: var(--muted); font-weight: 500; line-height: 1; }
 .mr-field { display: flex; flex-direction: column; align-items: center; }
 .mr-field-name { font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
 .mr-field input {

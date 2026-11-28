@@ -57,6 +57,17 @@ struct EquationView {
         )
     }
 
+    var trigName: String {
+        switch ruler.operation {
+        case .cosine: return "cosine of"
+        case .tangent: return "tangent of"
+        case .arcsine: return "the angle whose sine is"
+        case .arccosine: return "the angle whose cosine is"
+        case .arctangent: return "the angle whose tangent is"
+        default: return "sine of"
+        }
+    }
+
     var body: some View {
         div(.class("mr-equation")) {
             switch ruler.operation {
@@ -66,6 +77,33 @@ struct EquationView {
                     sup(.class("mr-exponent"), .custom(name: "aria-label", value: ruler.operation == .cube ? "cubed" : "squared")) {
                         ruler.operation == .cube ? "3" : "2"
                     }
+                }
+            case .exponential:
+                // 10 with A raised as its exponent, still a full input.
+                span(.class("mr-exp")) {
+                    span(.class("mr-base"), .custom(name: "aria-label", value: "10 to the power")) { "10" }
+                    span(.class("mr-exp-field")) { field(.a) }
+                }
+            case .reciprocal:
+                // 1 over A: the 1 is a fixed number, not an input.
+                span(.class("mr-base mr-one"), .custom(name: "aria-label", value: "1 divided by")) { "1" }
+                span(.class("mr-op"), .custom(name: "aria-hidden", value: "true")) { "/" }
+                field(.a)
+            case .arcsine, .arccosine, .arctangent:
+                span(.class("mr-root")) {
+                    span(.class("mr-function"), .custom(name: "aria-label", value: trigName)) { ruler.operation.symbol }
+                    field(.a)
+                }
+            case .sine, .cosine, .tangent:
+                span(.class("mr-root")) {
+                    span(.class("mr-function"), .custom(name: "aria-label", value: trigName)) { ruler.operation.symbol }
+                    field(.a)
+                    span(.class("mr-degree"), .custom(name: "aria-label", value: "degrees")) { "\u{00B0}" }
+                }
+            case .logarithm:
+                span(.class("mr-root")) {
+                    span(.class("mr-function"), .custom(name: "aria-label", value: "logarithm of")) { "log" }
+                    field(.a)
                 }
             case .squareRoot, .cubeRoot:
                 span(.class("mr-root")) {
@@ -80,7 +118,15 @@ struct EquationView {
                 field(.b)
             }
             span(.class("mr-op"), .custom(name: "aria-hidden", value: "true")) { "=" }
-            field(.c)
+            if ruler.operation.isInverseTrig {
+                // The angle with its degree sign, kept together.
+                span(.class("mr-root")) {
+                    field(.c)
+                    span(.class("mr-degree"), .custom(name: "aria-label", value: "degrees")) { "\u{00B0}" }
+                }
+            } else {
+                field(.c)
+            }
         }
         .onChange(of: focus) {
             if focus != draft?.field {
@@ -89,7 +135,15 @@ struct EquationView {
             }
         }
         p(.class("mr-hint"), .custom(name: "aria-live", value: "polite")) {
-            if rejected != nil {
+            if (rejected == .c && ruler.operation == .logarithm) || (rejected == .a && ruler.operation == .exponential) {
+                "That\u{2019}s beyond the ruler: it reaches from 10\u{207B}\u{00B9}\u{00B2} to 10\u{00B9}\u{00B2}."
+            } else if rejected == .a && (ruler.operation == .arcsine || ruler.operation == .arccosine) {
+                "A sine or cosine only goes from \u{2212}1 to 1, so no angle has that one."
+            } else if rejected == .c && (ruler.operation == .sine || ruler.operation == .cosine) {
+                "A sine or cosine only goes from \u{2212}1 to 1, so no angle gives that."
+            } else if rejected != nil && ruler.operation.isTrig {
+                "That\u{2019}s beyond the ruler."
+            } else if rejected != nil {
                 "A log scale only holds numbers above 0, so that one doesn\u{2019}t fit."
             }
         }

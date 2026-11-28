@@ -45,6 +45,7 @@ public enum NumberFormat {
 
     /// `x` rounded to at most `maxFractionDigits` decimals, trailing zeros dropped.
     public static func format(_ x: Double, maxFractionDigits: Int = 6, separator: String = decimalSeparator) -> String {
+        if x.isInfinite { return x < 0 ? minus + "\u{221E}" : "\u{221E}" }
         guard x.isFinite else { return "–" }
         let scaled = (x * power10(maxFractionDigits)).rounded()
         guard scaled.magnitude < 9.0e18 else {
@@ -56,7 +57,7 @@ public enum NumberFormat {
     }
 
     /// Parses what someone typed: an optional sign (`-`, `−` or `+`), digits, and one decimal
-    /// separator: `.`, `,` or the locale's own. Spaces are ignored.
+    /// separator: `.`, `,` or the locale's own. Spaces are ignored. "∞", with a sign or not, is infinity.
     public static func parse(_ text: String, separator: String = decimalSeparator) -> Double? {
         var units: Int64 = 0
         var places = 0
@@ -64,6 +65,7 @@ public enum NumberFormat {
         var sawSeparator = false
         var sawSign = false
         var negative = false
+        var infinite = false
         let localSeparator = separator.unicodeScalars.first?.value ?? 0x2E
         for scalar in text.unicodeScalars {
             if scalar.value == localSeparator, localSeparator != 0x2E, localSeparator != 0x2C {
@@ -81,8 +83,11 @@ public enum NumberFormat {
             case 0x2E, 0x2C: // . ,
                 guard !sawSeparator else { return nil }
                 sawSeparator = true
+            case 0x221E: // ∞
+                guard !sawDigit, !sawSeparator, !infinite else { return nil }
+                infinite = true
             case 0x30...0x39:
-                guard units < 100_000_000_000_000 else { return nil }
+                guard !infinite, units < 100_000_000_000_000 else { return nil }
                 units = units * 10 + Int64(scalar.value - 0x30)
                 sawDigit = true
                 if sawSeparator { places += 1 }
@@ -90,6 +95,7 @@ public enum NumberFormat {
                 return nil
             }
         }
+        if infinite { return negative ? -.infinity : .infinity }
         guard sawDigit else { return nil }
         let value = Double(units) / power10(places)
         return negative ? -value : value

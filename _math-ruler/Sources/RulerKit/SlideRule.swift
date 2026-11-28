@@ -11,6 +11,15 @@ public enum ScaleKind: Equatable, Hashable, Sendable {
     case logarithmic
 }
 
+/// How a scale is drawn: which marks it has where.
+public enum ScaleMarks: Equatable, Hashable, Sendable {
+    case linear, logarithmic
+    /// Angles in degrees, with steps like 15°, 30° and 90°.
+    case degrees
+    /// sin, cos or tan of the angle above.
+    case trig(TrigFunction)
+}
+
 /// What the slide rule computes. Every operation uses the same two scales and the same moves;
 /// the kind of scale and which reading is called A, B or C differ.
 public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
@@ -31,6 +40,30 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
     case cube
     /// ∛A = C: the cubes scale read the other way.
     case cubeRoot
+    /// log A = C: A on the bottom log scale, and straight above it on a plain linear scale, its
+    /// logarithm (base 10): how far along the log scale A sits, in decades.
+    case logarithm
+    /// 10ᴬ = C: the logarithm ruler read the other way, A on the linear top scale and C on the
+    /// log scale below it.
+    case exponential
+    /// 1 / A = C: A on the bottom log scale, and straight above it the same log scale running
+    /// backwards (a slide rule's CI scale): a factor up on one is the same factor down on the other.
+    case reciprocal
+    /// sin A = C: A in degrees on a linear top scale, and below it a sine scale that swings from
+    /// −1 to 1 and back every 360°. Like the trig rulers below, it has no end in either direction.
+    case sine
+    /// cos A = C: the sine scale, 90° earlier.
+    case cosine
+    /// tan A = C: a tangent scale that runs off to huge numbers towards 90° and starts again
+    /// every 180°.
+    case tangent
+    /// arcsin A = C: the sine ruler read the other way, A on the sine scale and the angle above
+    /// it. Many angles have the same sine, so the glass stays between −90° and 90°.
+    case arcsine
+    /// arccos A = C: the angle between 0° and 180° whose cosine is A.
+    case arccosine
+    /// arctan A = C: the angle between −90° and 90° whose tangent is A.
+    case arctangent
 
     public var symbol: String {
         switch self {
@@ -42,11 +75,52 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
         case .squareRoot: return "\u{221A}"
         case .cube: return "\u{00B3}"
         case .cubeRoot: return "\u{221B}"
+        case .logarithm: return "log"
+        case .exponential: return "10"
+        case .reciprocal: return "1 /"
+        case .sine: return "sin"
+        case .cosine: return "cos"
+        case .tangent: return "tan"
+        case .arcsine: return "arcsin"
+        case .arccosine: return "arccos"
+        case .arctangent: return "arctan"
         }
     }
 
     /// Whether the operation takes A and B (binary) or only A (unary).
-    public var isUnary: Bool { power > 1 }
+    public var isUnary: Bool { power > 1 || self == .logarithm || self == .exponential || self == .reciprocal || isTrig }
+
+    /// sin, cos or tan: an angle in degrees on top, the function's value below.
+    public var isTrig: Bool { trigFunction != nil }
+
+    /// arcsin, arccos or arctan: the trig scales read the other way, an angle from a value.
+    public var isInverseTrig: Bool { self == .arcsine || self == .arccosine || self == .arctangent }
+
+    /// The field that holds an angle in degrees, if any.
+    public var angleField: Field? {
+        if isInverseTrig { return .c }
+        return isTrig ? .a : nil
+    }
+
+    /// For the inverse trig rulers: where a calculator's answer lies (the principal value). Every
+    /// value has many angles, and these ranges hold exactly one of each. The glass can go
+    /// anywhere; typing A with nothing else to go by gives the angle in here.
+    public var principalRange: ClosedRange<Double>? {
+        switch self {
+        case .arcsine, .arctangent: return -90...90
+        case .arccosine: return 0...180
+        default: return nil
+        }
+    }
+
+    public var trigFunction: TrigFunction? {
+        switch self {
+        case .sine, .arcsine: return .sine
+        case .cosine, .arccosine: return .cosine
+        case .tangent, .arctangent: return .tangent
+        default: return nil
+        }
+    }
 
     /// For the one-input rulers: the power on the top scale (2 for squares, 3 for cubes), else 1.
     public var power: Int {
@@ -68,6 +142,17 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
         switch self {
         case .square, .cube: return a + symbol + " = " + c
         case .squareRoot, .cubeRoot: return symbol + a + " = " + c
+        case .logarithm: return "log " + a + " = " + c
+        case .reciprocal: return "1 / " + a + " = " + c
+        case .sine, .cosine, .tangent:
+            // A number of degrees gets its degree sign; the letter doesn't.
+            return symbol + " " + a + (NumberFormat.same(a, "A") ? "" : "\u{00B0}") + " = " + c
+        case .arcsine, .arccosine, .arctangent:
+            return symbol + " " + a + " = " + c + (NumberFormat.same(c, "C") ? "" : "\u{00B0}")
+        case .exponential:
+            // The letter A has a superscript form; numbers are written with a caret.
+            // (Byte-wise comparison: String == would pull Unicode tables into the wasm.)
+            return (NumberFormat.same(a, "A") ? "10\u{1D2C}" : "10^" + a) + " = " + c
         default: return a + " " + symbol + " " + b + " = " + c
         }
     }
@@ -77,21 +162,45 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
 
     public var scale: ScaleKind {
         switch self {
-        case .addition, .subtraction: return .linear
-        case .multiplication, .division, .square, .squareRoot, .cube, .cubeRoot: return .logarithmic
+        case .addition, .subtraction, .sine, .cosine, .tangent, .arcsine, .arccosine, .arctangent: return .linear
+        case .multiplication, .division, .square, .squareRoot, .cube, .cubeRoot, .logarithm, .exponential, .reciprocal: return .logarithmic
         }
     }
 
+    /// The kind of the top scale: the same as the bottom one, except for log A = C, which reads
+    /// the logarithm off a plain linear scale.
+    public var topScale: ScaleKind { self == .logarithm || self == .exponential ? .linear : scale }
+
+    /// How the top scale is drawn.
+    public var topMarks: ScaleMarks {
+        if isTrig { return .degrees }
+        return topScale == .linear ? .linear : .logarithmic
+    }
+
+    /// How the bottom scale is drawn.
+    public var bottomMarks: ScaleMarks {
+        if let trigFunction { return .trig(trigFunction) }
+        return scale == .linear ? .linear : .logarithmic
+    }
+
+    /// Pixels per unit to start from: per number, per decade, or for the trig rulers per degree,
+    /// so a quarter turn takes a good part of the screen.
+    public var defaultZoom: Double {
+        if isTrig { return 4 }
+        return SlideRule.defaultZoom(for: scale)
+    }
+
     /// How many top-scale units fit in one bottom-scale unit: 2 for the squares scale, which
-    /// packs two decades into the length of one, 3 for the cubes scale.
-    public var topScaleFactor: Double { Double(power) }
+    /// packs two decades into the length of one, 3 for the cubes scale, and −1 for the reciprocal
+    /// scale, which runs backwards.
+    public var topScaleFactor: Double { self == .reciprocal ? -1 : Double(power) }
 
     /// Whether C is read under the glass (adding, multiplying) or at the bottom scale's index
     /// (subtracting, dividing: the same moves, read backwards).
     var readsResultUnderGlass: Bool { self == .addition || self == .multiplication }
 
     /// For one-input rulers: whether A is read on the top scale (√A) or the bottom one (A²).
-    var readsInputOnTop: Bool { isRoot }
+    var readsInputOnTop: Bool { isRoot || self == .exponential }
 
     /// C from A and B.
     public func apply(_ a: Double, _ b: Double) -> Double {
@@ -104,6 +213,15 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
         case .squareRoot: return a >= 0 ? a.squareRoot() : .nan
         case .cube: return a * a * a
         case .cubeRoot: return a > 0 ? Self.cubeRoot(a) : .nan
+        case .logarithm: return a > 0 ? log10(a) : .nan
+        case .exponential: return exp10(a)
+        case .reciprocal: return 1 / a
+        case .sine: return Trig.sin(degrees: a)
+        case .cosine: return Trig.cos(degrees: a)
+        case .tangent: return Trig.tan(degrees: a)
+        case .arcsine: return Trig.asin(degrees: a)
+        case .arccosine: return a.magnitude <= 1 ? 90 - Trig.asin(degrees: a) : .nan
+        case .arctangent: return Trig.atan(degrees: a)
         }
     }
 
@@ -122,7 +240,53 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
     /// A and C from either one, for the one-input rulers. Nil when there's no answer on a log
     /// scale (only numbers above 0).
     public func solve(keeping field: Field, _ value: Double) -> (a: Double, c: Double)? {
-        guard isUnary, value.isFinite, value > 0 else { return nil }
+        // arctan ±∞ is ±90°: the one infinite value a ruler takes.
+        if self == .arctangent && field == .a && value.isInfinite { return (value, value > 0 ? 90 : -90) }
+        guard isUnary, value.isFinite else { return nil }
+        if isInverseTrig {
+            if field == .a {
+                let angle = apply(value, .nan)
+                return angle.isNaN ? nil : (value, angle)
+            }
+            // Any angle the ruler reaches.
+            guard value.magnitude <= SlideRule.valueLimit else { return nil }
+            return (Self.trigValue(trigFunction!, value), value)
+        }
+        if isTrig {
+            if field == .c {
+                guard let a = angle(for: value, near: 0) else { return nil }
+                return (a, apply(a, .nan))
+            }
+            // Any angle the ruler reaches; tan 90° has no value, but the glass can still be there.
+            guard value.magnitude <= SlideRule.valueLimit else { return nil }
+            return (value, apply(value, .nan))
+        }
+        if self == .logarithm {
+            // A must be above 0; its logarithm C can be anything the ruler reaches.
+            if field == .c {
+                guard value.magnitude <= SlideRule.decadeLimit else { return nil }
+                return (exp10(value), value)
+            }
+            guard value > 0 else { return nil }
+            return (value, log10(value))
+        }
+        if self == .exponential {
+            // A can be anything the ruler reaches; 10ᴬ is always above 0.
+            if field == .a {
+                guard value.magnitude <= SlideRule.decadeLimit else { return nil }
+                return (value, exp10(value))
+            }
+            guard value > 0 else { return nil }
+            return (log10(value), value)
+        }
+        guard value > 0 else { return nil }
+        if self == .reciprocal {
+            // Its own inverse: A = 1 / C just as C = 1 / A.
+            let other = 1 / value
+            let solved = field == .c ? (a: other, c: value) : (a: value, c: other)
+            guard solved.a.isFinite, solved.c.isFinite, solved.a > 0, solved.c > 0 else { return nil }
+            return solved
+        }
         let result: (a: Double, c: Double)
         switch (isRoot, field) {
         case (false, .c): result = (root(value), value)    // A² = C, from C
@@ -132,6 +296,62 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
         }
         guard result.a.isFinite, result.c.isFinite, result.a > 0, result.c > 0 else { return nil }
         return result
+    }
+
+    /// sin, cos or tan of an angle, with the tangent's asymptotes as ∞ (at 90°, 450°…) and −∞
+    /// (at −90°, 270°…), the values it runs off to from inside arctan's range.
+    static func trigValue(_ function: TrigFunction, _ degrees: Double) -> Double {
+        switch function {
+        case .sine: return Trig.sin(degrees: degrees)
+        case .cosine: return Trig.cos(degrees: degrees)
+        case .tangent:
+            let t = Trig.tan(degrees: degrees)
+            guard t.isNaN, degrees.isFinite else { return t }
+            return Trig.reduce(degrees, 360) < 180 ? .infinity : -.infinity
+        }
+    }
+
+    /// For the trig rulers: the angle nearest to `near` whose sin, cos or tan is `value`, or nil
+    /// if there's none (a sine above 1).
+    public func angle(for value: Double, near: Double) -> Double? {
+        guard let function = trigFunction else { return nil }
+        if function == .tangent && value.isInfinite {
+            // The asymptotes: ∞ at 90° + 360°·k, −∞ at −90° + 360°·k.
+            // On a tie, the one closer to 0°: the calculator's answer.
+            let base: Double = value > 0 ? 90 : -90
+            let k = ((near - base) / 360).rounded(.down)
+            let below = base + k * 360, above = below + 360
+            let (d1, d2) = ((near - below).magnitude, (above - near).magnitude)
+            if (d1 - d2).magnitude < 1e-9 { return below.magnitude <= above.magnitude ? below : above }
+            return d1 < d2 ? below : above
+        }
+        guard value.isFinite else { return nil }
+        // The angles that give `value` come in families, every 360° (or 180° for tan).
+        let families: [(base: Double, period: Double)]
+        switch function {
+        case .sine:
+            guard value.magnitude <= 1 else { return nil }
+            let base = Trig.asin(degrees: value)
+            families = [(base, 360), (180 - base, 360)]
+        case .cosine:
+            guard value.magnitude <= 1 else { return nil }
+            let base = 90 - Trig.asin(degrees: value)
+            families = [(base, 360), (-base, 360)]
+        case .tangent:
+            families = [(Trig.atan(degrees: value), 180)]
+        }
+        var best: Double?
+        for family in families {
+            let k = ((near - family.base) / family.period).rounded()
+            for offset in [-1.0, 0, 1] {
+                let candidate = Trig.clean(family.base + (k + offset) * family.period, tolerance: 1e-9)
+                if best == nil || (candidate - near).magnitude < (best! - near).magnitude - 1e-9 {
+                    best = candidate
+                }
+            }
+        }
+        guard let best, best.magnitude <= SlideRule.valueLimit else { return nil }
+        return best
     }
 
     /// All three values from any two of them, or nil when there's no answer on these scales
@@ -167,7 +387,8 @@ public enum Operation: Equatable, Hashable, Sendable, CaseIterable {
             else if let a, let c { result = (a, c == 0 ? .nan : a / c, c) }
             else if let b, let c { result = (b * c, b, c) }
             else { return nil }
-        case .square, .squareRoot, .cube, .cubeRoot:
+        case .square, .squareRoot, .cube, .cubeRoot, .logarithm, .exponential, .reciprocal, .sine, .cosine, .tangent,
+             .arcsine, .arccosine, .arctangent:
             guard let field = [first, second].first(where: { $0 != .b }),
                   let solved = solve(keeping: field, field == first ? x : y)
             else { return nil }
@@ -232,7 +453,7 @@ public struct SlideRule: Equatable, Sendable {
 
     /// A ruler for `operation` showing `a`, `b` and `c`, or nil if they don't fit its scales.
     public init?(operation: Operation, a: Double, b: Double, c: Double) {
-        self.init(operation: operation, shift: 0, cursor: 0, origin: 0, pxPerUnit: Self.defaultZoom(for: operation.scale))
+        self.init(operation: operation, shift: 0, cursor: 0, origin: 0, pxPerUnit: operation.defaultZoom)
         guard setValues(a: a, b: b, c: c) else { return nil }
     }
 
@@ -260,7 +481,11 @@ public struct SlideRule: Equatable, Sendable {
 
     public var a: Double {
         switch operation {
-        case .square, .cube: return value(atReading: cursor)
+        case .square, .cube, .logarithm, .reciprocal, .sine, .cosine, .tangent: return value(atReading: cursor)
+        case .arcsine: return Trig.sin(degrees: cursor)
+        case .arccosine: return Trig.cos(degrees: cursor)
+        case .arctangent: return Operation.trigValue(.tangent, cursor)
+        case .exponential: return hairlineTopReading // A is read on the linear top scale as is
         case .squareRoot, .cubeRoot: return value(atReading: hairlineTopReading)
         default: return value(atReading: operation.readsResultUnderGlass ? shift : shift + cursor)
         }
@@ -268,8 +493,12 @@ public struct SlideRule: Equatable, Sendable {
     public var b: Double { operation.isUnary ? .nan : value(atReading: cursor) }
     public var c: Double {
         switch operation {
-        case .square, .cube: return value(atReading: hairlineTopReading)
+        case .square, .cube, .reciprocal: return value(atReading: hairlineTopReading)
         case .squareRoot, .cubeRoot: return value(atReading: cursor)
+        case .logarithm: return hairlineTopReading // the linear top scale reads the logarithm as is
+        case .exponential: return value(atReading: cursor)
+        case .sine, .cosine, .tangent: return operation.apply(cursor, .nan)
+        case .arcsine, .arccosine, .arctangent: return cursor
         default: return value(atReading: operation.readsResultUnderGlass ? shift + cursor : shift)
         }
     }
@@ -291,15 +520,15 @@ public struct SlideRule: Equatable, Sendable {
     /// The values read under the glass, on the top and on the bottom scale.
     public var hairlineTopField: Field {
         switch operation {
-        case .square, .cube: return .c
-        case .squareRoot, .cubeRoot: return .a
+        case .square, .cube, .logarithm, .reciprocal, .arcsine, .arccosine, .arctangent: return .c
+        case .squareRoot, .cubeRoot, .exponential, .sine, .cosine, .tangent: return .a
         default: return fieldAtHairline
         }
     }
     public var hairlineBottomField: Field {
         switch operation {
-        case .square, .cube: return .a
-        case .squareRoot, .cubeRoot: return .c
+        case .square, .cube, .logarithm, .reciprocal, .arcsine, .arccosine, .arctangent: return .a
+        case .squareRoot, .cubeRoot, .exponential, .sine, .cosine, .tangent: return .c
         default: return .b
         }
     }
@@ -321,11 +550,13 @@ public struct SlideRule: Equatable, Sendable {
         (origin - margin / pxPerUnit, origin + (width + margin) / pxPerUnit)
     }
 
-    /// The visible range of the top scale in its own units, and its pixels per unit.
-    public func topScaleRange(width: Double, margin: Double = 48) -> (lower: Double, upper: Double, pxPerUnit: Double) {
+    /// The visible range of the top scale in its own units, its pixels per unit, and whether it
+    /// runs backwards (its ticks are then drawn mirrored around its index).
+    public func topScaleRange(width: Double, margin: Double = 48) -> (lower: Double, upper: Double, pxPerUnit: Double, mirrored: Bool) {
         let (lower, upper) = topRange(width: width, margin: margin)
         let factor = operation.topScaleFactor
-        return (lower * factor, upper * factor, pxPerUnit / factor)
+        let ends = (lower * factor, upper * factor)
+        return (min(ends.0, ends.1), max(ends.0, ends.1), pxPerUnit / factor.magnitude, factor < 0)
     }
 
     public func bottomRange(width: Double, margin: Double = 48) -> (Double, Double) {
@@ -359,6 +590,7 @@ public struct SlideRule: Equatable, Sendable {
 
     /// The reading of the nearest tick, so whatever you can see you can hit.
     public func snap(_ reading: Double) -> Double {
+        if operation.isTrig { return AngleScale.snap(reading, pxPerDegree: pxPerUnit) }
         switch scale {
         case .linear: return snapStep.snap(reading)
         case .logarithmic: return LogScale.snap(reading, pxPerDecade: pxPerUnit)
@@ -367,6 +599,10 @@ public struct SlideRule: Equatable, Sendable {
 
     /// The next tick from `reading`: a small tick, or a labelled one when `large`.
     func step(from reading: Double, direction: Double, large: Bool) -> Double {
+        if operation.isTrig {
+            let step = large ? AngleScale.labelStep(pxPerDegree: pxPerUnit) : AngleScale.snapStep(pxPerDegree: pxPerUnit)
+            return AngleScale.snap(reading + step * direction, pxPerDegree: pxPerUnit)
+        }
         switch scale {
         case .linear:
             return snapStep.snap(reading + (large ? labelStep.value : snapStep.value) * direction)
@@ -412,15 +648,31 @@ public struct SlideRule: Equatable, Sendable {
 
     /// For the one-input rulers: snaps the glass to the nearest tick on the scale A is read from.
     func snapInput(_ cursor: Double) -> Double {
+        if operation.isInverseTrig, let function = operation.trigFunction {
+            return TrigScale.snap(function, cursor, pxPerDegree: pxPerUnit)
+        }
         guard operation.readsInputOnTop else { return snap(cursor) }
         let factor = operation.topScaleFactor
+        if operation.topScale == .linear {
+            let step = LinearScale.majorStep(pxPerUnit: pxPerUnit / factor).subdivision.step
+            return step.snap(cursor * factor) / factor
+        }
         return LogScale.snap(cursor * factor, pxPerDecade: pxPerUnit / factor) / factor
     }
 
     /// For the one-input rulers: the glass moved to the next tick on the scale A is read from.
     func stepInput(from cursor: Double, direction: Double, large: Bool) -> Double {
+        if operation.isInverseTrig, let function = operation.trigFunction {
+            return TrigScale.step(function, from: cursor, direction: direction, labelled: large, pxPerDegree: pxPerUnit)
+        }
         guard operation.readsInputOnTop else { return step(from: cursor, direction: direction, large: large) }
         let factor = operation.topScaleFactor
+        if operation.topScale == .linear {
+            let label = LinearScale.majorStep(pxPerUnit: pxPerUnit / factor)
+            let small = label.subdivision.step
+            let reading = small.snap(cursor * factor + (large ? label.value : small.value) * direction)
+            return reading / factor
+        }
         return LogScale.step(from: cursor * factor, direction: direction, labelled: large, pxPerDecade: pxPerUnit / factor) / factor
     }
 
@@ -430,7 +682,7 @@ public struct SlideRule: Equatable, Sendable {
             if handle == .hairline {
                 cursor = clamp(stepInput(from: cursor, direction: direction, large: large))
             } else {
-                origin -= (large ? 1 : 0.1) * direction
+                origin -= panStep(large: large) * direction
             }
             return
         }
@@ -447,8 +699,16 @@ public struct SlideRule: Equatable, Sendable {
         case .hairline:
             cursor = clamp(step(from: cursor, direction: direction, large: large))
         case .all:
-            origin -= (scale == .linear ? (large ? labelStep.value : snapStep.value) : (large ? 1 : 0.1)) * direction
+            origin -= panStep(large: large) * direction
         }
+    }
+
+    /// How far one key press moves the view.
+    func panStep(large: Bool) -> Double {
+        if operation.isTrig {
+            return large ? AngleScale.labelStep(pxPerDegree: pxPerUnit) : AngleScale.snapStep(pxPerDegree: pxPerUnit)
+        }
+        return scale == .linear ? (large ? labelStep.value : snapStep.value) : (large ? 1 : 0.1)
     }
 
     // MARK: Editing
@@ -457,6 +717,11 @@ public struct SlideRule: Equatable, Sendable {
     /// keeps A. Returns false, changing nothing, if the scales can't show the result.
     @discardableResult
     public mutating func set(_ field: Field, to value: Double) -> Bool {
+        if let angleField = operation.angleField, field != angleField {
+            // Many angles give the same value: take the one nearest to where the glass is.
+            guard let angle = operation.angle(for: value, near: self.value(angleField)) else { return false }
+            return operation.isInverseTrig ? setValues(a: value, b: .nan, c: angle) : setValues(a: angle, b: .nan, c: value)
+        }
         if operation.isUnary {
             guard let solved = operation.solve(keeping: field, value) else { return false }
             return setValues(a: solved.a, b: .nan, c: solved.c)
@@ -474,9 +739,17 @@ public struct SlideRule: Equatable, Sendable {
     /// Places the scales so they read these values. Returns false, changing nothing, if they don't fit.
     @discardableResult
     mutating func setValues(a: Double, b: Double, c: Double) -> Bool {
+        if operation.isTrig {
+            // The glass sits at the angle.
+            let angle = operation.isInverseTrig ? c : a
+            guard angle.isFinite else { return false }
+            shift = 0
+            cursor = clamp(angle)
+            return true
+        }
         if operation.isUnary {
             // The value on the bottom scale sets the glass; the indexes stay lined up.
-            guard let newCursor = reading(of: operation.isRoot ? c : a) else { return false }
+            guard let newCursor = reading(of: operation.readsInputOnTop ? c : a) else { return false }
             shift = 0
             cursor = clamp(newCursor)
             return true
@@ -505,7 +778,9 @@ public struct SlideRule: Equatable, Sendable {
     /// Whether `other` uses the very same pair of scales, so leaving them where they are makes
     /// sense: + and −, × and ÷, A² and √A, A³ and ∛A.
     func sameScales(as other: Operation) -> Bool {
-        other.scale == scale && other.power == operation.power
+        other.scale == scale && other.topScale == operation.topScale
+            && other.topMarks == operation.topMarks && other.bottomMarks == operation.bottomMarks
+            && other.topScaleFactor == operation.topScaleFactor && other.isUnary == operation.isUnary
     }
 
     /// The choices that make sense when switching to `operation`. Leaving the scales only works
@@ -529,8 +804,8 @@ public struct SlideRule: Equatable, Sendable {
     public func switched(to operation: Operation, keeping keep: Keep) -> SlideRule? {
         var ruler = self
         ruler.operation = operation
-        if operation.scale != scale {
-            ruler.pxPerUnit = Self.defaultZoom(for: operation.scale)
+        if operation.defaultZoom != self.operation.defaultZoom {
+            ruler.pxPerUnit = operation.defaultZoom
         }
         switch keep {
         case .scales:

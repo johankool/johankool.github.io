@@ -108,7 +108,7 @@ struct SlideRuleView {
                     // multiplying, C when subtracting or dividing. A² and √A have none.
                     if let indexField = ruler.indexField {
                         span(.class("mr-pin mr-pin-zero mr-guide-" + indexField.key)) {
-                            span(.class("mr-chip mr-chip-" + indexField.key)) { indexField.letter + " = " + ruler.formatted(indexField) }
+                            span(.class("mr-chip mr-chip-" + indexField.key)) { indexField.letter + " = " + ruler.shown(indexField) }
                         }
                         .offset(x: ruler.bottomZeroX)
                     }
@@ -123,7 +123,14 @@ struct SlideRuleView {
                     .custom(name: "aria-valuetext", value: summary)
                 ) {
                     div(.class("mr-ticks")) {
-                        ScaleTicks(lower: top.0, upper: top.1, pxPerUnit: topScale.pxPerUnit, scale: ruler.scale)
+                        // The angles an inverse trig ruler answers with.
+                        if let range = ruler.operation.principalRange {
+                            span(
+                                .class("mr-principal"),
+                                .style(["left": px(range.lowerBound * ruler.pxPerUnit), "width": px((range.upperBound - range.lowerBound) * ruler.pxPerUnit)])
+                            ) {}
+                        }
+                        ScaleTicks(lower: top.0, upper: top.1, pxPerUnit: topScale.pxPerUnit, marks: ruler.operation.topMarks, mirrored: topScale.mirrored)
                     }
                     .offset(x: ruler.topZeroX)
                 }
@@ -142,7 +149,7 @@ struct SlideRuleView {
                     .custom(name: "aria-valuetext", value: summary)
                 ) {
                     div(.class("mr-ticks")) {
-                        ScaleTicks(lower: bottom.0, upper: bottom.1, pxPerUnit: ruler.pxPerUnit, scale: ruler.scale)
+                        ScaleTicks(lower: bottom.0, upper: bottom.1, pxPerUnit: ruler.pxPerUnit, marks: ruler.operation.bottomMarks)
                     }
                     .offset(x: ruler.bottomZeroX)
                 }
@@ -179,10 +186,10 @@ struct SlideRuleView {
                     // Under the hairline: C (adding) or A (subtracting) on top, B on the bottom scale.
                     // For A² it's C over A, for √A it's A over C.
                     span(.class("mr-pin mr-pin-top")) {
-                        span(.class("mr-chip mr-chip-" + hairlineTop.key)) { hairlineTop.letter + " = " + ruler.formatted(hairlineTop) }
+                        span(.class("mr-chip mr-chip-" + hairlineTop.key)) { hairlineTop.letter + " = " + ruler.shown(hairlineTop) }
                     }
                     span(.class("mr-pin mr-pin-bottom")) {
-                        span(.class("mr-chip mr-chip-" + hairlineBottom.key)) { hairlineBottom.letter + " = " + ruler.formatted(hairlineBottom) }
+                        span(.class("mr-chip mr-chip-" + hairlineBottom.key)) { hairlineBottom.letter + " = " + ruler.shown(hairlineBottom) }
                     }
                 }
                 .offset(x: ruler.hairlineX)
@@ -227,6 +234,11 @@ extension Field {
 
 extension SlideRule {
     func formatted(_ field: Field) -> String { NumberFormat.format(value(field)) }
+
+    /// The value with its unit, for the chips: angles get a degree sign.
+    func shown(_ field: Field) -> String {
+        field == operation.angleField ? formatted(field) + "\u{00B0}" : formatted(field)
+    }
 }
 
 /// e^x without Foundation, good enough for wheel zooming.
@@ -246,18 +258,22 @@ struct ScaleTicks {
     var lower: Double
     var upper: Double
     var pxPerUnit: Double
-    var scale: ScaleKind
+    var marks: ScaleMarks
+    /// For a scale that runs backwards: ticks drawn to the left of the index instead.
+    var mirrored: Bool = false
 
     var ticks: [Tick] {
-        switch scale {
+        switch marks {
         case .linear: return LinearScale.ticks(from: lower, to: upper, pxPerUnit: pxPerUnit)
         case .logarithmic: return LogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit)
+        case .degrees: return AngleScale.ticks(from: lower, to: upper, pxPerDegree: pxPerUnit)
+        case let .trig(function): return TrigScale.ticks(function, from: lower, to: upper, pxPerDegree: pxPerUnit)
         }
     }
 
     var body: some View {
         ForEach(ticks, id: { $0.index }) { tick in
-            div(.class(tick.cssClass), .style(["left": px(tick.x)])) {
+            div(.class(tick.cssClass), .style(["left": px(mirrored ? -tick.x : tick.x)])) {
                 if let label = tick.label {
                     span(.class("mr-label")) { label }
                 }

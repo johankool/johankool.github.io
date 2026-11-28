@@ -554,3 +554,316 @@ import Testing
         #expect(close(square.c, 9))
     }
 }
+
+@Suite struct LogarithmTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    // log 100 = 2
+    let log = SlideRule(operation: .logarithm, a: 100, b: .nan, c: 2)!
+
+    @Test func readings() {
+        #expect(close(log.a, 100) && close(log.c, 2))
+        #expect(log.operation.topScale == .linear && log.scale == .logarithmic)
+        #expect(log.hairlineTopField == .c && log.hairlineBottomField == .a)
+        #expect(Operation.logarithm.title == "log A = C")
+    }
+
+    @Test func glassSnapsOnTheLogScale() {
+        // From 100, one decade's worth to the right lands on 1000.
+        let moved = SlideRule.dragging(.hairline, from: log, by: 420)
+        #expect(close(moved.a, 1000) && close(moved.c, 3))
+        // Below 1 the logarithm is negative.
+        var small = log
+        let set = small.set(.a, to: 0.1)
+        #expect(set && close(small.c, -1))
+    }
+
+    @Test func editingC() {
+        var r = log
+        let half = r.set(.c, to: 0.5)
+        #expect(half && close(r.a, 3.1622776601683795))
+        let tooFar = r.set(.c, to: 40)
+        #expect(!tooFar)
+        let negativeA = r.set(.a, to: -5)
+        #expect(!negativeA)
+    }
+
+    @Test func switching() {
+        // No other ruler shares these scales.
+        #expect(!log.keepOptions(switchingTo: .square).contains(.scales))
+        #expect(!SlideRule(operation: .multiplication, a: 2, b: 3, c: 6)!.keepOptions(switchingTo: .logarithm).contains(.scales))
+        let fromSum = SlideRule().switched(to: .logarithm, keeping: .value(.c))! // 3 + 4 = 7
+        #expect(close(fromSum.a, 10_000_000) && close(fromSum.c, 7))
+        let toProduct = log.switched(to: .multiplication, keeping: .values(.a, .c))!
+        #expect(close(toProduct.b, 0.02))
+    }
+
+    @Test func topScaleTicksAreLinear() {
+        let range = log.topScaleRange(width: 800)
+        let ticks = LinearScale.ticks(from: range.lower, to: range.upper, pxPerUnit: range.pxPerUnit)
+        // Labels every 0.2 decades at this zoom: 0, 0.2, 0.4…
+        #expect(ticks.contains { $0.label == "1" })
+        #expect(ticks.contains { $0.label == NumberFormat.format(0.2) })
+    }
+}
+
+@Suite struct ExponentialTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    // 10² = 100
+    let exp = SlideRule(operation: .exponential, a: 2, b: .nan, c: 100)!
+
+    @Test func readings() {
+        #expect(close(exp.a, 2) && close(exp.c, 100))
+        #expect(exp.hairlineTopField == .a && exp.hairlineBottomField == .c)
+        #expect(Operation.exponential.title == "10\u{1D2C} = C")
+        #expect(Operation.exponential.written(a: "2", b: "", c: "100") == "10^2 = 100")
+    }
+
+    @Test func glassSnapsOnTheLinearTopScale() {
+        // At 420 px per decade the top scale has ticks every 0.05.
+        let moved = SlideRule.dragging(.hairline, from: exp, by: 420 * 0.31)
+        #expect(close(moved.a, 2.3))
+        #expect(close(moved.c, 199.52623149688787))
+        var stepped = exp
+        stepped.nudge(.hairline, direction: -1, large: true)
+        #expect(close(stepped.a, 1.8))
+    }
+
+    @Test func editing() {
+        var r = exp
+        let negative = r.set(.a, to: -1)
+        #expect(negative && close(r.c, 0.1))
+        let zeroC = r.set(.c, to: 0)
+        #expect(!zeroC)
+        let tooFar = r.set(.a, to: 40)
+        #expect(!tooFar)
+    }
+
+    @Test func sharesScalesWithLogarithm() {
+        #expect(exp.keepOptions(switchingTo: .logarithm).first == .scales)
+        let log = exp.switched(to: .logarithm, keeping: .scales)!
+        #expect(close(log.a, 100) && close(log.c, 2))
+        #expect(log.hairlineX == exp.hairlineX)
+    }
+}
+
+@Suite struct ReciprocalTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    // 1 / 4 = 0.25
+    let rec = SlideRule(operation: .reciprocal, a: 4, b: .nan, c: 0.25)!
+
+    @Test func readings() {
+        #expect(close(rec.a, 4) && close(rec.c, 0.25))
+        #expect(rec.hairlineTopField == .c && rec.hairlineBottomField == .a)
+        #expect(Operation.reciprocal.title == "1 / A = C")
+        #expect(Operation.reciprocal.isUnary)
+    }
+
+    @Test func topScaleRunsBackwards() {
+        let range = rec.topScaleRange(width: 600)
+        #expect(range.mirrored && range.lower < range.upper && range.pxPerUnit == rec.pxPerUnit)
+        // The view's left edge on the bottom scale is the right end of the top scale's readings.
+        #expect(close(range.upper, -rec.topRange(width: 600).0))
+    }
+
+    @Test func glassSnapsOnTheBottomScale() {
+        let moved = SlideRule.dragging(.hairline, from: rec, by: 420 * (log10(5) - log10(4)) + 2)
+        #expect(close(moved.a, 5) && close(moved.c, 0.2))
+    }
+
+    @Test func editing() {
+        var r = rec
+        let fromC = r.set(.c, to: 8)
+        #expect(fromC && close(r.a, 0.125))
+        let zero = r.set(.a, to: 0)
+        #expect(!zero)
+        let negative = r.set(.c, to: -2)
+        #expect(!negative)
+    }
+
+    @Test func switching() {
+        #expect(!rec.keepOptions(switchingTo: .reciprocal).isEmpty)
+        #expect(!rec.keepOptions(switchingTo: .multiplication).contains(.scales))
+        #expect(!SlideRule(operation: .square, a: 2, b: .nan, c: 4)!.keepOptions(switchingTo: .reciprocal).contains(.scales))
+        let square = rec.switched(to: .square, keeping: .value(.a))!
+        #expect(close(square.c, 16))
+    }
+}
+
+@Suite struct TrigTests {
+    func close(_ x: Double, _ y: Double) -> Bool { (x - y).magnitude < 1e-9 * max(1, y.magnitude) }
+
+    @Test func exactTextbookValues() {
+        #expect(Trig.sin(degrees: 30) == 0.5)
+        #expect(Trig.sin(degrees: 180) == 0)
+        #expect(Trig.sin(degrees: -90) == -1)
+        #expect(Trig.cos(degrees: 60) == 0.5)
+        #expect(Trig.cos(degrees: 90) == 0)
+        #expect(Trig.tan(degrees: 45) == 1)
+        #expect(Trig.tan(degrees: -135) == 1)
+        #expect(Trig.tan(degrees: 90).isNaN && Trig.tan(degrees: 270).isNaN)
+        #expect(Trig.asin(degrees: 0.5) == 30)
+        #expect(Trig.atan(degrees: 1) == 45)
+        #expect(Trig.atan(degrees: -1e12) < -89.99)
+        #expect(close(Trig.atan(degrees: 0.3), 16.69924423399362))
+    }
+
+    @Test func readings() {
+        let sine = SlideRule(operation: .sine, a: 30, b: .nan, c: 0.5)!
+        #expect(sine.a == 30 && sine.c == 0.5)
+        #expect(sine.hairlineTopField == .a && sine.hairlineBottomField == .c)
+        #expect(Operation.sine.title == "sin A = C")
+        #expect(Operation.cosine.written(a: "60", b: "", c: "0.5") == "cos 60\u{00B0} = 0.5")
+        #expect(sine.pxPerUnit == 4)
+    }
+
+    @Test func glassSnapsToDegrees() {
+        let sine = SlideRule(operation: .sine, a: 30, b: .nan, c: 0.5)!
+        // At 4 px per degree the angle scale has labels every 15° and ticks every 5°.
+        let moved = SlideRule.dragging(.hairline, from: sine, by: 4 * 59)
+        #expect(moved.a == 90 && moved.c == 1)
+        var stepped = sine
+        stepped.nudge(.hairline, direction: 1, large: true)
+        #expect(stepped.a == 45)
+    }
+
+    @Test func typedValuesPickTheNearestAngle() {
+        var r = SlideRule(operation: .sine, a: 170, b: .nan, c: Trig.sin(degrees: 170))!
+        let half = r.set(.c, to: 0.5)
+        #expect(half && r.a == 150)
+        let tooBig = r.set(.c, to: 2)
+        #expect(!tooBig)
+        var cosine = SlideRule(operation: .cosine, a: -50, b: .nan, c: 0)!
+        let cosHalf = cosine.set(.c, to: 0.5)
+        #expect(cosHalf && cosine.a == -60)
+        var tangent = SlideRule(operation: .tangent, a: 400, b: .nan, c: 0)!
+        let one = tangent.set(.c, to: 1)
+        #expect(one && tangent.a == 405)
+        let ninety = tangent.set(.a, to: 90)
+        #expect(ninety && tangent.c.isNaN)
+    }
+
+    @Test func angleTicks() {
+        let ticks = AngleScale.ticks(from: -10, to: 100, pxPerDegree: 4)
+        let labels = ticks.compactMap(\.label)
+        #expect(labels.contains("90\u{00B0}") && labels.contains("45\u{00B0}") && labels.contains("0\u{00B0}"))
+        // Zoomed right in, it falls back to decimal steps.
+        let fine = AngleScale.ticks(from: 0, to: 2, pxPerDegree: 400)
+        #expect(fine.compactMap(\.label).contains("1\u{00B0}"))
+    }
+
+    @Test func sineTicksSitUnderTheirAngles() {
+        let px = 4.0
+        let ticks = TrigScale.ticks(.sine, from: -200, to: 400, pxPerDegree: px)
+        func at(_ degrees: Double) -> Tick? { ticks.first { ($0.x / px - degrees).magnitude < 1e-6 } }
+        #expect(at(0)?.label == "0" && at(0)?.isIndex == true)
+        #expect(at(90)?.label == "1" && at(270)?.label == NumberFormat.format(-1))
+        #expect(at(30) != nil && at(150) != nil)  // 0.5, twice
+        #expect(at(390) != nil)                    // and again a turn later
+        // Never closer together than the minimum spacing.
+        let xs = ticks.map(\.x)
+        #expect(zip(xs, xs.dropFirst()).allSatisfy { $1 - $0 >= TrigScale.minTickSpacing - 1e-9 })
+        #expect(Set(ticks.map(\.index)).count == ticks.count)
+    }
+
+    @Test func cosineAndTangentTicks() {
+        let px = 4.0
+        let cos = TrigScale.ticks(.cosine, from: -100, to: 200, pxPerDegree: px)
+        #expect(cos.contains { ($0.x / px).magnitude < 1e-6 && $0.label == "1" })
+        #expect(cos.contains { ($0.x / px - 90).magnitude < 1e-6 && $0.isIndex })
+        let tan = TrigScale.ticks(.tangent, from: -100, to: 200, pxPerDegree: px)
+        #expect(tan.contains { ($0.x / px - 45).magnitude < 1e-6 && $0.label == "1" })
+        #expect(tan.contains { ($0.x / px - 180).magnitude < 1e-6 && $0.isIndex })
+        // Zoomed in, the big numbers get room next to the asymptote.
+        #expect(TrigScale.ticks(.tangent, from: 60, to: 100, pxPerDegree: 20).contains { $0.label == "10" })
+        #expect(Set(tan.map(\.index)).count == tan.count)
+    }
+
+    @Test func switching() {
+        let sine = SlideRule(operation: .sine, a: 30, b: .nan, c: 0.5)!
+        #expect(!sine.keepOptions(switchingTo: .cosine).contains(.scales))
+        let cos = sine.switched(to: .cosine, keeping: .value(.a))!
+        #expect(cos.c == Trig.cos(degrees: 30))
+        let add = SlideRule()
+        let fromAdd = add.switched(to: .tangent, keeping: .value(.a))!
+        #expect(fromAdd.a == 3 && fromAdd.pxPerUnit == 4)
+        #expect(add.switched(to: .sine, keeping: .value(.c)) == nil) // C is 7
+    }
+}
+
+@Suite struct TangentAsymptoteTests {
+    @Test func marked() {
+        let px = 4.0
+        let tan = TrigScale.ticks(.tangent, from: -100, to: 300, pxPerDegree: px)
+        let marks = tan.filter { $0.label == "\u{00B1}\u{221E}" }.map { $0.x / px }
+        #expect(marks == [-90, 90, 270])
+        #expect(Set(tan.map(\.index)).count == tan.count)
+    }
+}
+
+@Suite struct InverseTrigTests {
+    @Test func readings() {
+        let r = SlideRule(operation: .arcsine, a: 0.5, b: .nan, c: 30)!
+        #expect(r.a == 0.5 && r.c == 30)
+        #expect(r.hairlineTopField == .c && r.hairlineBottomField == .a)
+        #expect(Operation.arcsine.title == "arcsin A = C")
+        #expect(Operation.arccosine.written(a: "0.5", b: "", c: "60") == "arccos 0.5 = 60\u{00B0}")
+        #expect(Operation.arccosine.angleField == .c && Operation.sine.angleField == .a)
+    }
+
+    @Test func typingAGoesToTheNearestAngle() {
+        // From scratch, the calculator's answer.
+        var r = SlideRule(operation: .arccosine, a: -0.5, b: .nan, c: 120)!
+        #expect(r.c == 120)
+        let tooBig = r.set(.a, to: 1.5)
+        #expect(!tooBig)
+        // Any angle is fine for C, and A follows.
+        let beyond = r.set(.c, to: 200)
+        #expect(beyond && r.a == Trig.cos(degrees: 200))
+        // From 200°, the nearest angle with cosine 0.5 is 300°, not 60°.
+        let half = r.set(.a, to: 0.5)
+        #expect(half && r.c == 300)
+
+        var t = SlideRule(operation: .arctangent, a: 0, b: .nan, c: 0)!
+        let one = t.set(.a, to: -1)
+        #expect(one && t.c == -45)
+        let ninety = t.set(.c, to: 90)
+        #expect(ninety && t.a == .infinity)
+        let minusInfinity = t.set(.a, to: NumberFormat.parse("\u{2212}\u{221E}")!)
+        #expect(minusInfinity && t.c == -90)
+        #expect(NumberFormat.format(t.a) == "\u{2212}\u{221E}")
+        let hundred = t.set(.c, to: 100)
+        #expect(hundred && t.a < -5.6 && t.a > -5.7)
+        #expect(t.set(.c, to: 270) && t.a == -.infinity)
+    }
+
+    @Test func glassSlidesAnywhere() {
+        let r = SlideRule(operation: .arcsine, a: 0, b: .nan, c: 0)!
+        // 30° is sin 0.5: a drag that ends near it lands on it.
+        let moved = SlideRule.dragging(.hairline, from: r, by: 4 * 31)
+        #expect(moved.a == 0.5 && moved.c == 30)
+        let far = SlideRule.dragging(.hairline, from: r, by: 4 * 151)
+        #expect(far.c == 150 && far.a == 0.5)
+        var stepped = r
+        stepped.nudge(.hairline, direction: 1, large: false)
+        #expect(stepped.c > 0 && stepped.c < 10)
+        // Over the asymptote and on to 100°.
+        let t = SlideRule(operation: .arctangent, a: 1, b: .nan, c: 45)!
+        let onto = SlideRule.dragging(.hairline, from: t, by: 4 * 45)
+        #expect(onto.c == 90 && onto.a == .infinity)
+        let past = SlideRule.dragging(.hairline, from: t, by: 4 * 55)
+        #expect(past.c > 90 && past.c < 110 && past.a < 0)
+    }
+
+    @Test func switchingWithTheForwardRuler() {
+        let sine = SlideRule(operation: .sine, a: 30, b: .nan, c: 0.5)!
+        #expect(sine.keepOptions(switchingTo: .arcsine).first == .scales)
+        let back = sine.switched(to: .arcsine, keeping: .scales)!
+        #expect(back.a == 0.5 && back.c == 30)
+        let beyond = SlideRule(operation: .sine, a: 150, b: .nan, c: 0.5)!
+        #expect(beyond.switched(to: .arcsine, keeping: .scales)!.c == 150)
+        #expect(beyond.switched(to: .arcsine, keeping: .value(.c))!.c == 0.5) // the number itself, now an angle
+    }
+}
