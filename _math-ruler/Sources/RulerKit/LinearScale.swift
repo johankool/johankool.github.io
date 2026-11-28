@@ -1,13 +1,24 @@
-/// One tick on a scale. `index` counts minor steps from zero, so it is stable while the scale slides.
+/// One tick on a scale. `index` identifies the tick, so it stays stable while the scale slides.
 public struct Tick: Equatable, Sendable {
     public enum Kind: Equatable, Sendable { case minor, half, major }
 
     public var index: Int64
-    /// Position from the scale's own zero, in pixels.
+    /// Position from the scale's own origin (0 on a linear scale, 1 on a log scale), in pixels.
     public var x: Double
     public var kind: Kind
     public var label: String?
-    public var isZero: Bool { index == 0 }
+    /// The scale's index mark: 0 on a linear scale, 1 on a log scale.
+    public var isIndex: Bool
+
+    public init(index: Int64, x: Double, kind: Kind, label: String?, isIndex: Bool) {
+        self.index = index
+        self.x = x
+        self.kind = kind
+        self.label = label
+        self.isIndex = isIndex
+    }
+
+    public var isZero: Bool { isIndex }
 }
 
 /// An endless linear scale: ticks for whichever values are on screen.
@@ -40,11 +51,11 @@ public enum LinearScale {
         for index in first...last {
             let position = Double(index) * minorValue * pxPerUnit
             if index % perMajor == 0 {
-                ticks.append(Tick(index: index, x: position, kind: .major, label: minor.label(index: index)))
+                ticks.append(Tick(index: index, x: position, kind: .major, label: minor.label(index: index), isIndex: index == 0))
             } else if let halfEvery, index % Int64(halfEvery) == 0 {
-                ticks.append(Tick(index: index, x: position, kind: .half, label: nil))
+                ticks.append(Tick(index: index, x: position, kind: .half, label: nil, isIndex: false))
             } else {
-                ticks.append(Tick(index: index, x: position, kind: .minor, label: nil))
+                ticks.append(Tick(index: index, x: position, kind: .minor, label: nil, isIndex: false))
             }
         }
         return ticks

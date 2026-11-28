@@ -9,7 +9,7 @@ let package = Package(
         .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", .upToNextMinor(from: "0.63.0")),
     ],
     targets: [
-        .target(name: "RulerKit"),
+        .target(name: "RulerKit", swiftSettings: [.enableExperimentalFeature("Extern")]),
         .executableTarget(
             name: "MathRuler",
             dependencies: [

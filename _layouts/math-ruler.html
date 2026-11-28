@@ -10,7 +10,7 @@ stylesheet: /assets/math-ruler/math-ruler.css
     <main aria-label="Content">
       <section class="hero mr-hero">
         <div class="wrap hero-text">
-          <h1>{{ page.title }}</h1>
+          <h1 aria-label="{{ page.title }}">Math Rule<span class="mr-rulez">r<span class="mr-z" aria-hidden="true">z</span></span></h1>
           <p>{{ page.description }}</p>
         </div>
       </section>
@@ -19,7 +19,7 @@ stylesheet: /assets/math-ruler/math-ruler.css
           <noscript><p class="mr-status">The Math Ruler needs JavaScript and WebAssembly.</p></noscript>
           <p class="mr-status mr-loading">Loading the ruler…</p>
         </div>
-        <div class="wrap mr-help">
+        <div class="wrap mr-tips">
           {{ content }}
         </div>
       </section>

@@ -2,21 +2,21 @@ import ElementaryUI
 import RulerKit
 
 struct Drag: Equatable {
-    var handle: AdditionRuler.Handle
+    var handle: SlideRule.Handle
     var pointerId: Int
     var startX: Double
-    var start: AdditionRuler
+    var start: SlideRule
 }
 
 @View
-struct AdditionRulerView {
-    @Binding var ruler: AdditionRuler
+struct SlideRuleView {
+    @Binding var ruler: SlideRule
     var width: Double
     @State var drag: Drag? = nil
 
     // MARK: Pointer and keyboard
 
-    func begin(_ handle: AdditionRuler.Handle, _ event: PointerEvent) {
+    func begin(_ handle: SlideRule.Handle, _ event: PointerEvent) {
         guard event.isPrimaryButton else { return }
         event.stopPropagation()
         event.capture()
@@ -25,7 +25,7 @@ struct AdditionRulerView {
 
     func move(_ event: PointerEvent) {
         guard let drag, drag.pointerId == event.pointerId else { return }
-        ruler = AdditionRuler.dragging(drag.handle, from: drag.start, by: event.clientX - drag.startX)
+        ruler = SlideRule.dragging(drag.handle, from: drag.start, by: event.clientX - drag.startX)
     }
 
     func end(_ event: PointerEvent) {
@@ -33,7 +33,7 @@ struct AdditionRulerView {
         drag = nil
     }
 
-    func key(_ handle: AdditionRuler.Handle, _ event: KeyEvent) {
+    func key(_ handle: SlideRule.Handle, _ event: KeyEvent) {
         let key = event.key
         let direction: Double
         if NumberFormat.same(key, "ArrowRight") || NumberFormat.same(key, "ArrowUp") {
@@ -81,28 +81,37 @@ struct AdditionRulerView {
     /// The value range to draw ticks for, rounded outwards so the tick list only changes when
     /// a scale has slid a good distance.
     func tickRange(_ range: (Double, Double)) -> (Double, Double) {
-        let chunk = ruler.labelStep.value * 5
+        let chunk = ruler.tickChunk
         return ((range.0 / chunk).rounded(.down) * chunk, (range.1 / chunk).rounded(.up) * chunk)
     }
 
     var dragging: String { drag == nil ? "" : " mr-dragging" }
 
     var body: some View {
-        let top = tickRange(ruler.topRange(width: width))
+        // The top scale has its own units: two decades per length for A² and √A.
+        let topScale = ruler.topScaleRange(width: width)
+        let top = tickRange((topScale.lower, topScale.upper))
         let bottom = tickRange(ruler.bottomRange(width: width))
-        let digits = 6
-        let a = NumberFormat.format(ruler.a, maxFractionDigits: digits)
-        let b = NumberFormat.format(ruler.b, maxFractionDigits: digits)
-        let c = NumberFormat.format(ruler.c, maxFractionDigits: digits)
+        let a = ruler.formatted(.a)
+        let b = ruler.formatted(.b)
+        let c = ruler.formatted(.c)
+        let summary = ruler.operation.written(a: a, b: b, c: c)
+        let hairlineTop = ruler.hairlineTopField
+        let hairlineBottom = ruler.hairlineBottomField
+        let scalesValue = NumberFormat.ascii(ruler.formatted(ruler.indexField ?? hairlineBottom))
+        let showAllLabel = ruler.operation.isUnary ? "Show A and C" : "Show A, B and C"
 
         div(.class("mr-stage" + dragging)) {
             div(.class("mr-ruler")) {
                 div(.class("mr-row mr-readouts")) {
-                    // A is read on the top scale, right above the bottom scale's zero.
-                    span(.class("mr-pin mr-pin-a")) {
-                        span(.class("mr-chip mr-chip-a")) { "A = " + a }
+                    // Read on the top scale, right above the bottom scale's index: A when adding or
+                    // multiplying, C when subtracting or dividing. A² and √A have none.
+                    if let indexField = ruler.indexField {
+                        span(.class("mr-pin mr-pin-zero mr-guide-" + indexField.key)) {
+                            span(.class("mr-chip mr-chip-" + indexField.key)) { indexField.letter + " = " + ruler.formatted(indexField) }
+                        }
+                        .offset(x: ruler.bottomZeroX)
                     }
-                    .offset(x: ruler.bottomZeroX)
                 }
 
                 div(
@@ -110,11 +119,11 @@ struct AdditionRulerView {
                     .tabindex(0),
                     .role("slider"),
                     .custom(name: "aria-label", value: "Top scale"),
-                    .custom(name: "aria-valuenow", value: NumberFormat.ascii(a)),
-                    .custom(name: "aria-valuetext", value: "A is \(a), C is \(c)")
+                    .custom(name: "aria-valuenow", value: scalesValue),
+                    .custom(name: "aria-valuetext", value: summary)
                 ) {
                     div(.class("mr-ticks")) {
-                        ScaleTicks(lower: top.0, upper: top.1, pxPerUnit: ruler.pxPerUnit)
+                        ScaleTicks(lower: top.0, upper: top.1, pxPerUnit: topScale.pxPerUnit, scale: ruler.scale)
                     }
                     .offset(x: ruler.topZeroX)
                 }
@@ -129,11 +138,11 @@ struct AdditionRulerView {
                     .tabindex(0),
                     .role("slider"),
                     .custom(name: "aria-label", value: "Bottom scale"),
-                    .custom(name: "aria-valuenow", value: NumberFormat.ascii(a)),
-                    .custom(name: "aria-valuetext", value: "A is \(a), B is \(b)")
+                    .custom(name: "aria-valuenow", value: scalesValue),
+                    .custom(name: "aria-valuetext", value: summary)
                 ) {
                     div(.class("mr-ticks")) {
-                        ScaleTicks(lower: bottom.0, upper: bottom.1, pxPerUnit: ruler.pxPerUnit)
+                        ScaleTicks(lower: bottom.0, upper: bottom.1, pxPerUnit: ruler.pxPerUnit, scale: ruler.scale)
                     }
                     .offset(x: ruler.bottomZeroX)
                 }
@@ -163,16 +172,17 @@ struct AdditionRulerView {
                     .class("mr-hairline"),
                     .tabindex(0),
                     .role("slider"),
-                    .custom(name: "aria-label", value: "Hairline"),
-                    .custom(name: "aria-valuenow", value: NumberFormat.ascii(b)),
-                    .custom(name: "aria-valuetext", value: "B is \(b), C is \(c)")
+                    .custom(name: "aria-label", value: "Glass with hairline"),
+                    .custom(name: "aria-valuenow", value: NumberFormat.ascii(ruler.formatted(hairlineBottom))),
+                    .custom(name: "aria-valuetext", value: summary)
                 ) {
-                    // C on the top scale, B on the bottom scale, both under the hairline.
-                    span(.class("mr-pin mr-pin-c")) {
-                        span(.class("mr-chip mr-chip-c")) { "C = " + c }
+                    // Under the hairline: C (adding) or A (subtracting) on top, B on the bottom scale.
+                    // For A² it's C over A, for √A it's A over C.
+                    span(.class("mr-pin mr-pin-top")) {
+                        span(.class("mr-chip mr-chip-" + hairlineTop.key)) { hairlineTop.letter + " = " + ruler.formatted(hairlineTop) }
                     }
-                    span(.class("mr-pin mr-pin-b")) {
-                        span(.class("mr-chip mr-chip-b")) { "B = " + b }
+                    span(.class("mr-pin mr-pin-bottom")) {
+                        span(.class("mr-chip mr-chip-" + hairlineBottom.key)) { hairlineBottom.letter + " = " + ruler.formatted(hairlineBottom) }
                     }
                 }
                 .offset(x: ruler.hairlineX)
@@ -187,13 +197,36 @@ struct AdditionRulerView {
             div(.class("mr-tools")) {
                 button(.class("mr-tool"), .custom(name: "aria-label", value: "Zoom out")) { "−" }
                     .onClick { zoom(0.5) }
-                button(.class("mr-tool mr-tool-wide")) { "Show A, B and C" }
+                button(.class("mr-tool mr-tool-wide")) { showAllLabel }
                     .onClick { showAll() }
                 button(.class("mr-tool"), .custom(name: "aria-label", value: "Zoom in")) { "+" }
                     .onClick { zoom(2) }
             }
         }
     }
+}
+
+extension Field {
+    var letter: String {
+        switch self {
+        case .a: return "A"
+        case .b: return "B"
+        case .c: return "C"
+        }
+    }
+
+    /// Lowercase letter for CSS class names.
+    var key: String {
+        switch self {
+        case .a: return "a"
+        case .b: return "b"
+        case .c: return "c"
+        }
+    }
+}
+
+extension SlideRule {
+    func formatted(_ field: Field) -> String { NumberFormat.format(value(field)) }
 }
 
 /// e^x without Foundation, good enough for wheel zooming.
@@ -213,9 +246,17 @@ struct ScaleTicks {
     var lower: Double
     var upper: Double
     var pxPerUnit: Double
+    var scale: ScaleKind
+
+    var ticks: [Tick] {
+        switch scale {
+        case .linear: return LinearScale.ticks(from: lower, to: upper, pxPerUnit: pxPerUnit)
+        case .logarithmic: return LogScale.ticks(from: lower, to: upper, pxPerDecade: pxPerUnit)
+        }
+    }
 
     var body: some View {
-        ForEach(LinearScale.ticks(from: lower, to: upper, pxPerUnit: pxPerUnit), id: { $0.index }) { tick in
+        ForEach(ticks, id: { $0.index }) { tick in
             div(.class(tick.cssClass), .style(["left": px(tick.x)])) {
                 if let label = tick.label {
                     span(.class("mr-label")) { label }

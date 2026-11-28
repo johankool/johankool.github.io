@@ -7,7 +7,144 @@
   --mr-line: rgb(29 29 31 / .78);
 }
 
-.mr-hero { padding: 64px 0 56px; transition: none; }
+.mr-hero { padding: 64px 0 20px; transition: none; }
+
+/* A sticker slapped over the last r: Math Rulez. */
+.mr-rulez { position: relative; display: inline-block; }
+.mr-z {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  padding: 0 .1em .04em;
+  border-radius: .14em;
+  background: #fff;
+  color: var(--mr-b);
+  font-size: .92em;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 .03em 0 rgb(29 29 31 / .12), 0 .06em .16em rgb(0 0 0 / .22);
+  transform: translate(-50%, -50%) rotate(-9deg);
+  animation: mr-slap .45s cubic-bezier(.2, 1.6, .4, 1) .5s both;
+}
+/* The sticker's top corner, peeling up a little. */
+.mr-z::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: .16em;
+  height: .16em;
+  border-radius: 0 .14em 0 .06em;
+  background: linear-gradient(225deg, var(--accent) 50%, #e4e4e7 50%);
+  box-shadow: -.01em .01em .03em rgb(0 0 0 / .2);
+}
+@keyframes mr-slap {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(-35deg) scale(1.9); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(-9deg) scale(1); }
+}
+
+/* The rulers there are, in the hero's colour band. */
+.mr-picker {
+  width: 100vw;
+  margin: -40px 0 32px calc(50% - 50vw);
+  padding: 8px 24px 40px;
+  box-sizing: border-box;
+  background: var(--accent);
+}
+.mr-picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mr-pick {
+  display: inline-block;
+  padding: 10px 20px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .55);
+  color: var(--ink);
+  font: 700 18px/1.2 ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform .2s ease, background-color .2s ease;
+}
+button.mr-pick:hover { transform: scale(1.04); background: #fff; }
+.mr-pick-current, button.mr-pick-current:hover { background: var(--ink); color: #fff; transform: none; cursor: default; }
+.mr-pick-soon { border-style: dashed; background: transparent; font-weight: 600; opacity: .6; cursor: default; }
+.mr-pick:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Choosing what to keep when switching rulers */
+.mr-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(29 29 31 / .45);
+  animation: mr-fade .2s ease both;
+}
+.mr-dialog {
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 28px 24px 20px;
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 24px 64px rgb(0 0 0 / .3);
+  animation: mr-pop .25s cubic-bezier(.2, 1.2, .4, 1) both;
+}
+.apps main .mr-dialog h2 { font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.mr-dialog p { margin: 0 0 18px; }
+.mr-options { display: grid; gap: 8px; }
+.mr-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+.mr-option:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.mr-option:disabled { cursor: default; opacity: .55; }
+.mr-option-note { flex: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+.mr-option:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.mr-option-title { font-weight: 600; }
+.mr-option-equation {
+  flex: none;
+  font: 700 20px/1 ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mr-dialog-cancel {
+  display: block;
+  margin: 14px auto 0;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mr-dialog-cancel:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
+@keyframes mr-fade { from { opacity: 0; } }
+@keyframes mr-pop { from { opacity: 0; transform: translateY(12px) scale(.97); } }
 .apps main .mr-hero h1 { font-size: clamp(40px, 9vw, 72px); font-weight: 700; margin-bottom: 10px; }
 .apps main .mr-hero p { margin-bottom: 0; }
 
@@ -110,14 +247,17 @@
 .mr-chip-b { background: var(--mr-b); color: #fff; }
 .mr-chip-c { background: var(--mr-c); }
 
-.mr-pin-a { top: 7px; bottom: -76px; pointer-events: none; z-index: 1; }
-.mr-pin-a::after {
+.mr-pin-zero { top: 7px; bottom: -76px; pointer-events: none; z-index: 1; }
+.mr-pin-zero::after {
   content: "";
   position: absolute;
   top: 26px;
   bottom: 0;
-  border-left: 2px dashed var(--mr-a);
+  border-left: 2px dashed var(--mr-guide);
 }
+.mr-guide-a { --mr-guide: var(--mr-a); }
+/* The lime of C is too light for a thin line on white; darken it. */
+.mr-guide-c { --mr-guide: color-mix(in srgb, var(--mr-c) 55%, var(--ink)); }
 
 /* The hairline sits in a cursor of clear plastic that slides over both scales,
    like the glass on a real slide rule. The whole pane is the grab area. */
@@ -177,8 +317,8 @@
   z-index: 1;
 }
 .mr-hairline .mr-pin { left: 50%; z-index: 2; }
-.mr-pin-c { top: 7px; }
-.mr-pin-b { bottom: 10px; }
+.mr-pin-top { top: 7px; }
+.mr-pin-bottom { bottom: 10px; }
 
 .mr-scale:focus-visible, .mr-frame:focus-visible { outline: 3px solid var(--mr-a); outline-offset: -3px; }
 .mr-hairline:focus-visible { outline: none; }
@@ -224,6 +364,19 @@
   color: var(--ink);
 }
 .mr-op { color: var(--muted); font-weight: 500; padding-bottom: .12em; }
+
+/* A²: the 2 rides high next to A. */
+.mr-power { display: flex; align-items: flex-start; }
+.mr-exponent {
+  margin: calc(15px + 6px - .05em) 0 0 .04em; /* below the field name, level with the top of the digits */
+  color: var(--muted);
+  font-size: .5em;
+  font-weight: 700;
+  line-height: 1;
+}
+/* √A: the radical sign in front of A. */
+.mr-root { display: flex; align-items: flex-end; gap: .04em; }
+.mr-radical { color: var(--muted); font-weight: 500; line-height: 1; padding-bottom: .12em; }
 .mr-field { display: flex; flex-direction: column; align-items: center; }
 .mr-field-name { font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
 .mr-field input {
@@ -240,12 +393,17 @@
   text-align: center;
 }
 .mr-field input:focus { outline: none; background: color-mix(in srgb, var(--accent-field) 18%, transparent); }
+/* A number the scales can't show, like 0 on a log scale. */
+.mr-field-rejected input { color: #c4161c; text-decoration: underline wavy #c4161c .04em; text-underline-offset: .12em; }
+.mr-hint { min-height: 1.5em; margin: 14px 24px 0; text-align: center; color: #c4161c; font-weight: 600; }
 .mr-field-a { --accent-field: var(--mr-a); }
 .mr-field-b { --accent-field: var(--mr-b); }
 .mr-field-c { --accent-field: var(--mr-c); }
 
 /* How it works */
 .mr-help { margin-top: 64px; }
+.mr-reading { max-width: 36em; margin: 0 auto 32px; text-align: center; font-size: 18px; }
+.mr-tips { margin-top: 8px; }
 .mr-how { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
 .mr-how p { margin: 0; }
 .mr-tip { margin: 32px 0 0; text-align: center; }
@@ -258,5 +416,6 @@
   .mr-grip { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mr-tool { transition: none; }
+  .mr-tool, .mr-pick, .mr-option { transition: none; }
+  .mr-z, .mr-dialog, .mr-dialog-backdrop { animation: none; }
 }

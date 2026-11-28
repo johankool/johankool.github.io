@@ -62,6 +62,32 @@ extension View {
 
 enum Browser {
     static var innerWidth: Double { JSObject.global["innerWidth"].number ?? 1024 }
+
+    /// The decimal separator of the visitor's locale, from `Intl.NumberFormat`: whatever sits
+    /// between the digits of 1.5 (".", ",", "٫", …).
+    static var decimalSeparator: String? {
+        guard let intl = JSObject.global["Intl"].object,
+              let constructor = intl["NumberFormat"].function
+        else { return nil }
+        let formatter = constructor.new()
+        guard let formatted = formatter.format!(1.5).string else { return nil }
+        let scalars = Array(formatted.unicodeScalars)
+        guard scalars.count >= 3 else { return nil }
+        var separator = ""
+        separator.unicodeScalars.append(contentsOf: scalars[1..<(scalars.count - 1)])
+        return separator.isEmpty ? nil : separator
+    }
+
+    /// Takes focus off whatever has it. Call before removing a focused element: ElementaryUI
+    /// releases an element's focus listener before taking it out of the page, and the blur that
+    /// removal causes would otherwise call the released listener.
+    static func blurActiveElement() {
+        guard let document = JSObject.global["document"].object,
+              let active = document["activeElement"].object,
+              active["blur"].function != nil
+        else { return }
+        _ = active.blur!()
+    }
 }
 
 extension Browser {
@@ -78,5 +104,5 @@ extension Browser {
 
 /// Pixels with two decimals, for inline styles.
 func px(_ value: Double) -> String {
-    NumberFormat.ascii(NumberFormat.format(value, maxFractionDigits: 2)) + "px"
+    NumberFormat.ascii(NumberFormat.format(value, maxFractionDigits: 2, separator: "."), separator: ".") + "px"
 }

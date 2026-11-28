@@ -7,8 +7,12 @@ public enum NumberFormat {
     public static let minus = "\u{2212}"
     static let minusBytes: [UInt8] = [0xE2, 0x88, 0x92]
 
+    /// The decimal separator used for display, like "." or ",". The page sets it once at start
+    /// from the visitor's locale; machine-readable output (CSS, ARIA) always uses ".".
+    nonisolated(unsafe) public static var decimalSeparator: String = "."
+
     /// `units × 10^exponent`, written exactly.
-    public static func decimal(units: Int64, exponent: Int) -> String {
+    public static func decimal(units: Int64, exponent: Int, separator: String = decimalSeparator) -> String {
         if units == 0 { return "0" }
         var digits: [UInt8] = []
         var rest = units.magnitude
@@ -32,7 +36,7 @@ public enum NumberFormat {
             while fraction.last == UInt8(ascii: "0") { fraction.removeLast() }
             out += digits[..<split]
             if !fraction.isEmpty {
-                out.append(UInt8(ascii: "."))
+                out += Array(separator.utf8)
                 out += fraction
             }
         }
@@ -40,7 +44,7 @@ public enum NumberFormat {
     }
 
     /// `x` rounded to at most `maxFractionDigits` decimals, trailing zeros dropped.
-    public static func format(_ x: Double, maxFractionDigits: Int = 6) -> String {
+    public static func format(_ x: Double, maxFractionDigits: Int = 6, separator: String = decimalSeparator) -> String {
         guard x.isFinite else { return "–" }
         let scaled = (x * power10(maxFractionDigits)).rounded()
         guard scaled.magnitude < 9.0e18 else {
@@ -48,19 +52,25 @@ public enum NumberFormat {
             let whole = x.rounded()
             return whole.magnitude < 9.0e18 ? decimal(units: Int64(whole), exponent: 0) : (x < 0 ? minus + "∞" : "∞")
         }
-        return decimal(units: Int64(scaled), exponent: -maxFractionDigits)
+        return decimal(units: Int64(scaled), exponent: -maxFractionDigits, separator: separator)
     }
 
-    /// Parses what someone typed: an optional sign (`-`, `−` or `+`), digits, and one `.` or `,`.
-    /// Spaces are ignored.
-    public static func parse(_ text: String) -> Double? {
+    /// Parses what someone typed: an optional sign (`-`, `−` or `+`), digits, and one decimal
+    /// separator: `.`, `,` or the locale's own. Spaces are ignored.
+    public static func parse(_ text: String, separator: String = decimalSeparator) -> Double? {
         var units: Int64 = 0
         var places = 0
         var sawDigit = false
         var sawSeparator = false
         var sawSign = false
         var negative = false
+        let localSeparator = separator.unicodeScalars.first?.value ?? 0x2E
         for scalar in text.unicodeScalars {
+            if scalar.value == localSeparator, localSeparator != 0x2E, localSeparator != 0x2C {
+                guard !sawSeparator else { return nil }
+                sawSeparator = true
+                continue
+            }
             switch scalar.value {
             case 0x20, 0xA0, 0x2009, 0x202F, 0x5F: // spaces, underscore
                 continue
@@ -85,12 +95,16 @@ public enum NumberFormat {
         return negative ? -value : value
     }
 
-    /// Replaces the display minus with an ASCII hyphen, for CSS and ARIA values.
-    public static func ascii(_ text: String) -> String {
+    /// Turns a displayed number into a machine-readable one, for CSS and ARIA values: an ASCII
+    /// hyphen for the minus, and "." for the decimal separator.
+    public static func ascii(_ text: String, separator: String = decimalSeparator) -> String {
+        let separatorScalar = separator.unicodeScalars.first?.value ?? 0x2E
         var out: [UInt8] = []
         for scalar in text.unicodeScalars {
             if scalar.value == 0x2212 {
                 out.append(UInt8(ascii: "-"))
+            } else if scalar.value == separatorScalar {
+                out.append(UInt8(ascii: "."))
             } else {
                 out += Array(String(scalar).utf8)
             }
