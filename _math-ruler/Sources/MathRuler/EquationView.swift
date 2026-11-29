@@ -42,6 +42,22 @@ struct EquationView {
         ruler = edited
     }
 
+    /// Flips the sign of the field being typed in. The decimal keypad on phones has no minus key.
+    func flipSign() {
+        guard let field = focus else { return }
+        let bytes = Array(text(field).utf8)
+        let rest: ArraySlice<UInt8>
+        if bytes.first == UInt8(ascii: "-") || bytes.first == UInt8(ascii: "+") {
+            rest = bytes.dropFirst()
+        } else if bytes.starts(with: [0xE2, 0x88, 0x92]) {
+            rest = bytes.dropFirst(3)
+        } else {
+            update(field, NumberFormat.minus + text(field))
+            return
+        }
+        update(field, String(decoding: rest, as: UTF8.self))
+    }
+
     func binding(_ field: Field) -> Binding<String> {
         Binding(get: { text(field) }, set: { update(field, $0) })
     }
@@ -213,6 +229,13 @@ struct EquationView {
                 rejected = nil
             }
         }
+        if focus != nil {
+            // Pressing it keeps the field focused (the page stops the mousedown), so the keypad stays up.
+            div(.class("mr-keys")) {
+                button(.class("mr-sign"), .type(.button), .custom(name: "aria-label", value: "Change sign")) { "\u{00B1}" }
+                    .onClick { flipSign() }
+            }
+        }
         p(.class("mr-hint"), .custom(name: "aria-live", value: "polite")) {
             if let hint { hint }
         }
@@ -233,7 +256,7 @@ struct NumberField {
             span(.class("mr-field-name")) { name }
             input(
                 .type(.text),
-                .custom(name: "inputmode", value: "text"),
+                .custom(name: "inputmode", value: "decimal"),
                 .custom(name: "autocomplete", value: "off"),
                 .custom(name: "spellcheck", value: "false"),
                 .custom(name: "size", value: String(max(1, length))),

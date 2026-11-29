@@ -1,6 +1,8 @@
 ---
 apps_page: true
 stylesheet: /assets/math-ruler/math-ruler.css
+head_include: math-ruler-head.html
+viewport: width=device-width, initial-scale=1, viewport-fit=cover
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -21,6 +23,7 @@ stylesheet: /assets/math-ruler/math-ruler.css
         </div>
         <div class="wrap mr-tips">
           {{ content }}
+          <p class="mr-install">Add the Math Ruler to your Home Screen to use it like an app, full screen. On iPhone and iPad, tap Share, then Add to Home Screen. On Android, open the browser menu and choose Add to Home screen.</p>
         </div>
       </section>
     </main>
@@ -28,6 +31,11 @@ stylesheet: /assets/math-ruler/math-ruler.css
     <script type="module">
       import { init } from "{{ "/assets/math-ruler/index.js" | relative_url }}";
       const mount = document.getElementById("math-ruler");
+      // The ± key flips the sign of the field being typed in; stopping the mousedown keeps that field
+      // focused, so a phone's number keypad stays up.
+      document.addEventListener("mousedown", (event) => {
+        if (event.target.closest?.(".mr-sign")) event.preventDefault();
+      });
       try {
         mount.querySelector(".mr-loading")?.remove();
         await init();

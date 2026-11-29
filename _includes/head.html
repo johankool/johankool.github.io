@@ -1,7 +1,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="{{ layout.viewport | default: "width=device-width, initial-scale=1" }}">
   {%- seo -%}
   {%- if page.noindex -%}
     <meta name="robots" content="noindex">
@@ -11,6 +11,9 @@
     <link rel="stylesheet" href="{{ "/assets/apps/apps.css" | relative_url }}">
     <script>document.documentElement.classList.add('js')</script>
     <script src="{{ "/assets/apps/apps.js" | relative_url }}" defer></script>
+  {%- endif -%}
+  {%- if layout.head_include -%}
+    {%- include {{ layout.head_include }} -%}
   {%- endif -%}
   {%- if layout.stylesheet -%}
     <link rel="stylesheet" href="{{ layout.stylesheet | relative_url }}">
