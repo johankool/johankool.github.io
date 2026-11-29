@@ -1,0 +1,14 @@
+<link rel="manifest" href="{{ "/assets/math-ruler/manifest.webmanifest" | relative_url }}">
+<link rel="icon" href="{{ "/assets/math-ruler/icons/icon.svg" | relative_url }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ "/assets/math-ruler/icons/apple-touch-icon.png" | relative_url }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Math Ruler">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#A1FB00">
+<script>
+  // Opened from the home screen: older iOS only says so through navigator.standalone.
+  if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) {
+    document.documentElement.classList.add("mr-standalone");
+  }
+</script>

@@ -9,6 +9,8 @@ struct MathRulerApp {
     @State var switching: Operation? = nil
     /// Whether the overview of all rulers is open.
     @State var choosing = false
+    /// Whether the help is open, on small screens where it doesn't fit under the ruler.
+    @State var helping = false
 
     func pick(_ operation: Operation) {
         guard operation != ruler.operation else { return }
@@ -37,7 +39,18 @@ struct MathRulerApp {
             RulerPicker(current: ruler.operation, open: { choosing = true })
             SlideRuleView(ruler: $ruler, width: width)
             EquationView(ruler: $ruler, width: width)
+            // Small screens: the explanations wait behind this button instead of filling the page.
+            div(.class("mr-help-open")) {
+                button(.class("mr-tool mr-tool-wide"), .custom(name: "aria-haspopup", value: "dialog")) { "Help" }
+                    .onClick { helping = true }
+            }
             HowItWorks(operation: ruler.operation)
+            if helping {
+                HelpDialog(operation: ruler.operation, close: {
+                    Browser.blurActiveElement()
+                    helping = false
+                })
+            }
             if choosing {
                 RulerOverview(current: ruler.operation, choose: choose)
             }
@@ -148,6 +161,43 @@ struct RulerOverview {
             .onKey { key($0) }
         }
         .onAppear { focused = current }
+    }
+}
+
+/// How the current ruler works, as an overlay on small screens.
+@View
+struct HelpDialog {
+    var operation: Operation
+    var close: () -> Void
+
+    func key(_ event: KeyEvent) {
+        if NumberFormat.same(event.key, "Escape") {
+            event.preventDefault()
+            close()
+        }
+    }
+
+    var body: some View {
+        div(.class("mr-dialog-backdrop")) {
+            div(
+                .class("mr-dialog mr-help-dialog"),
+                .role("dialog"),
+                .custom(name: "aria-modal", value: "true"),
+                .custom(name: "aria-labelledby", value: "mr-help-title")
+            ) {
+                h2(.id("mr-help-title")) { operation.title }
+                HowItWorks(operation: operation)
+                p(.class("mr-tip")) {
+                    "Type a number into A, B or C and the ruler follows. Zoom in with + to step through decimals."
+                }
+                p(.class("mr-install")) {
+                    "Add the Math Ruler to your Home Screen to use it like an app, full screen. On iPhone and iPad, tap Share, then Add to Home Screen. On Android, open the browser menu and choose Add to Home screen."
+                }
+                button(.class("mr-dialog-cancel")) { "Done" }
+                    .onClick { close() }
+            }
+            .onKey { key($0) }
+        }
     }
 }
 

@@ -93,7 +93,8 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  /* Clear of the status bar and its fade, and the home indicator, when running from the home screen. */
+  padding: calc(env(safe-area-inset-top) + 24px) calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 24px);
   background: rgb(29 29 31 / .45);
   animation: mr-fade .2s ease both;
 }
@@ -360,6 +361,26 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-tool:hover { transform: scale(1.05); }
 .mr-tool:focus-visible { outline: 3px solid var(--mr-a); outline-offset: 2px; }
 
+/* No double-tap zoom: quick taps on − and + would zoom the page. Pinch zoom still works. */
+.math-ruler-page { touch-action: manipulation; }
+
+/* Opened from the home screen: just a small title and the ruler, no site header, subtitle or footer.
+   The page runs under the status bar, so the green carries on up to the top edge. */
+.mr-standalone .math-ruler-page :is(.site-header, .site-footer, .mr-install) { display: none; }
+/* Whatever sits above the page (the status bar, a pull past the top) shows green too. */
+/* The page's own colour is green, which iOS also uses to tint the fade under the status bar;
+   the ruler sits on a white panel below the title. */
+html.mr-standalone, .mr-standalone body { background: #A1FB00; }
+.mr-standalone .mr-band { background: #fff; min-height: 100dvh; }
+.mr-standalone .mr-hero { padding: calc(env(safe-area-inset-top) + 30px) 0 12px; /* clear of the fade under the status bar */ }
+.mr-standalone .apps main .mr-hero h1 { font-size: 30px; margin-bottom: 0; }
+.mr-standalone .apps main .mr-hero p { display: none; }
+
+/* In the browser on a phone: a note that it can go on the home screen. */
+.mr-install { display: none; margin: 40px 0 0; text-align: center; color: var(--muted); font-size: 15px; }
+@media (pointer: coarse) { .mr-install { display: block; } }
+@media (display-mode: standalone) { .mr-install { display: none; } }
+
 /* A + B = C */
 .mr-equation {
   display: flex;
@@ -391,13 +412,13 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-root { display: flex; align-items: flex-end; gap: .04em; }
 .mr-radical { color: var(--muted); font-weight: 500; line-height: 1; padding-bottom: .12em; }
 /* 10ᴬ: A raised and smaller, as an exponent, but still an input you can type in. */
-.mr-exp { display: flex; align-items: flex-start; }
-.mr-base { align-self: flex-end; padding-bottom: .06em; }
-.mr-exp-field { font-size: .5em; margin: -.5em 0 0 .04em; } /* lifted so its digits start level with the top of 10 */
-/* Aᴮ: the exponent rides at the top of A's digits. */
-.mr-exp-of-field { margin-top: calc(15px + 6px - .5em); }
-/* ᴮ√A: B small and raised before the root sign. */
-.mr-root-index { font-size: .5em; align-self: flex-start; margin: calc((15px + 6px) * 2 - .55em) -.3em 0 0; }
+.mr-exp { display: flex; align-items: flex-end; }
+.mr-base { padding-bottom: .06em; }
+/* Lifted by half a big field's height (1.3em at this size), so its digits start level with the top of the base
+   and its field name sits level with the others, at any font size. */
+.mr-exp-field { font-size: .5em; margin: 0 0 1.3em .04em; }
+/* ᴮ√A: B small and raised before the root sign, lifted the same way. */
+.mr-root-index { font-size: .5em; margin: 0 -.3em 1.3em 0; }
 /* log_B A: the base sits small and low after "log". */
 .mr-sub-field { font-size: .5em; align-self: flex-end; margin: 0 .12em -.35em 0; }
 /* C rad: the unit after the value, small. */
@@ -425,6 +446,19 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-field input:focus { outline: none; background: color-mix(in srgb, var(--accent-field) 18%, transparent); }
 /* A number the scales can't show, like 0 on a log scale. */
 .mr-field-rejected input { color: #c4161c; text-decoration: underline wavy #c4161c .04em; text-underline-offset: .12em; }
+/* ± for phones, whose decimal keypad has no minus key. */
+.mr-keys { display: flex; justify-content: center; margin: 14px 24px 0; }
+.mr-sign {
+  min-width: 56px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 700 24px/1 ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+}
+@media (pointer: fine) { .mr-keys { display: none; } }
 .mr-hint { min-height: 1.5em; margin: 14px 24px 0; text-align: center; color: #c4161c; font-weight: 600; }
 .mr-field-a { --accent-field: var(--mr-a); }
 .mr-field-b { --accent-field: var(--mr-b); }
@@ -437,6 +471,18 @@ button.mr-pick:hover { transform: scale(1.04); background: #fff; }
 .mr-how { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
 .mr-how p { margin: 0; }
 .mr-tip { margin: 32px 0 0; text-align: center; }
+
+/* Small screens: the help sits behind a button, in an overlay. */
+.mr-help-open { display: none; justify-content: center; margin-top: 8px; }
+.mr-dialog.mr-help-dialog { max-width: 560px; text-align: left; }
+.mr-help-dialog .mr-help { margin: 0; padding: 0; }
+.mr-help-dialog .mr-reading { margin: 8px 0 20px; text-align: left; font-size: 17px; }
+.mr-help-dialog .mr-how { grid-template-columns: 1fr; gap: 16px; }
+.mr-help-dialog .mr-tip, .mr-help-dialog .mr-install { margin: 20px 0 0; text-align: left; font-size: 15px; }
+@media (max-width: 600px) {
+  .mr-help-open { display: flex; }
+  .mr-app > .mr-help, .mr-tips { display: none; }
+}
 
 @media (max-width: 800px) {
   .mr-how { grid-template-columns: 1fr 1fr; }
